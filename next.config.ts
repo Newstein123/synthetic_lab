@@ -1,9 +1,10 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
+  // Playwright launches native browser binaries; keep it out of the server bundle.
+  serverExternalPackages: ["playwright", "playwright-core"],
   turbopack: {
     rules: {
       "*.css": {
