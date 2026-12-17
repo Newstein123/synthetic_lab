@@ -1,0 +1,578 @@
+import "server-only";
+import { AiResponseError, AiUnavailableError, type InlineImage } from "@/lib/ai/gemini-client";
+import { analyzeResponses } from "@/lib/ai/research-analyzer";
+import { generateReport } from "@/lib/ai/report-generator";
+import { checkResponse, evaluatePersonaAnswers } from "@/lib/ai/response-validator";
+import { simulateResponse } from "@/lib/ai/simulation-engine";
+import { config } from "@/lib/config";
+import type { ExperimentConfig, ResponseFlag, ResponseRow, RunRow } from "@/lib/db/types";
+import { personaProfile, type PersonaProfile } from "@/lib/domain";
+import { adminClient } from "@/lib/supabase/admin";
+import { SYNTHETIC_DISCLAIMER, type ReportLimitations, type ReportSections } from "./report-types";
+import { repetitionFlags, ruleFindings, usabilityFindings, type RuleResponse } from "./rules";
+
+/*
+ * Background execution of simulation runs.
+ *
+ * All state lives in the database (run status, per-item status, attempts,
+ * heartbeat), so a run survives the browser closing and can be resumed after a
+ * server restart: GET /api/runs/[id] restarts the worker when the heartbeat is
+ * stale. Moving to a queue (BullMQ, Workflow SDK, ...) only changes how
+ * processRun() is invoked.
+ *
+ * Uses the service-role client; every query is filtered by the run's owner_id.
+ */
+
+const g = globalThis as { __syntheticLabWorkers?: Set<string> };
+const inFlight = (g.__syntheticLabWorkers ??= new Set());
+
+export function isWorkerActive(runId: string) {
+  return inFlight.has(runId);
+}
+
+const TERMINAL = new Set(["completed", "failed", "cancelled"]);
+const RUN_DEADLINE_MS = 30 * 60_000;
+
+export async function processRun(runId: string, opts: { reanalyze?: boolean } = {}) {
+  if (inFlight.has(runId)) return;
+  inFlight.add(runId);
+  try {
+    await execute(runId, opts);
+  } catch (err) {
+    console.error("[run-worker]", runId, err instanceof Error ? `${err.name}: ${err.message}` : "unknown error");
+    await adminClient()
+      .from("simulation_runs")
+      .update({
+        status: "failed",
+        error: err instanceof AiUnavailableError ? err.message : "The run stopped because of an unexpected server error.",
+        finished_at: new Date().toISOString(),
+      })
+      .eq("id", runId)
+      .not("status", "in", "(completed,cancelled)");
+  } finally {
+    inFlight.delete(runId);
+  }
+}
+
+async function loadRun(runId: string) {
+  const { data, error } = await adminClient().from("simulation_runs").select("*").eq("id", runId).single();
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+async function patchRun(run: RunRow, patch: Partial<RunRow>) {
+  const { error } = await adminClient()
+    .from("simulation_runs")
+    .update({ ...patch, heartbeat_at: new Date().toISOString() })
+    .eq("id", run.id)
+    .eq("owner_id", run.owner_id);
+  if (error) throw new Error(error.message);
+}
+
+async function execute(runId: string, opts: { reanalyze?: boolean }) {
+  const run = await loadRun(runId);
+  if (opts.reanalyze) {
+    if (run.status !== "completed") return;
+    await analyzeRun(run);
+    return;
+  }
+  if (TERMINAL.has(run.status)) return;
+
+  if (run.status === "queued" || run.status === "running") {
+    await patchRun(run, { status: "running", started_at: run.started_at ?? new Date().toISOString() });
+    // Items claimed by a worker that died are released (only one worker runs per run).
+    await adminClient()
+      .from("simulation_responses")
+      .update({ status: "pending", claimed_at: null })
+      .eq("run_id", run.id)
+      .eq("owner_id", run.owner_id)
+      .eq("status", "running");
+    const outcome = await simulate(run);
+    if (outcome === "cancelled") {
+      await patchRun(run, { status: "cancelled", finished_at: new Date().toISOString() });
+      return;
+    }
+  }
+  await analyzeRun(run);
+}
+
+// ── Stimuli ────────────────────────────────────────────────────────────
+
+/** Downloads the run's frozen screens once. Missing files are skipped (and their ref dropped). */
+async function loadStimuli(run: RunRow, cfg: ExperimentConfig) {
+  const refs: { ref: string; caption: string }[] = [];
+  const images: InlineImage[] = [];
+  for (const s of cfg.stimuli ?? []) {
+    if (!s.storage_path.startsWith(`${run.owner_id}/`)) continue;
+    const { data, error } = await adminClient().storage.from("stimuli").download(s.storage_path);
+    if (error || !data) {
+      console.warn("[run-worker] stimulus missing", s.id);
+      continue;
+    }
+    refs.push({ ref: s.ref, caption: s.caption });
+    images.push({ mimeType: s.mime_type, data: Buffer.from(await data.arrayBuffer()).toString("base64") });
+  }
+  return { refs, images };
+}
+
+// ── Simulation ─────────────────────────────────────────────────────────
+
+function safeError(err: unknown) {
+  if (err instanceof AiResponseError) return "The model returned invalid output after retries.";
+  if (err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError")) return "The model call timed out.";
+  return "The model call failed.";
+}
+
+async function simulate(run: RunRow): Promise<"done" | "cancelled"> {
+  const a = adminClient();
+  const cfg = run.experiment_config as unknown as ExperimentConfig;
+  const questions = new Map(cfg.questions.map((q) => [q.position, q]));
+  const stimuli = await loadStimuli(run, cfg);
+  const deadline = new Date(run.created_at).getTime() + RUN_DEADLINE_MS;
+
+  const { data: items, error } = await a
+    .from("simulation_responses")
+    .select("*")
+    .eq("run_id", run.id)
+    .eq("owner_id", run.owner_id)
+    .order("question_position");
+  if (error) throw new Error(error.message);
+
+  const snapshotIds = [...new Set(items.map((i) => i.persona_snapshot_id))];
+  const { data: snapshots, error: snapErr } = await a
+    .from("persona_snapshots")
+    .select("id, profile")
+    .in("id", snapshotIds)
+    .eq("owner_id", run.owner_id);
+  if (snapErr) throw new Error(snapErr.message);
+  const profiles = new Map(snapshots.map((s) => [s.id, personaProfile.parse(s.profile)]));
+
+  const groups = snapshotIds.map((id) => items.filter((i) => i.persona_snapshot_id === id));
+  let cancelled = false;
+
+  const refreshProgress = async () => {
+    const count = async (status: string) =>
+      (await a.from("simulation_responses").select("id", { count: "exact", head: true }).eq("run_id", run.id).eq("status", status)).count ?? 0;
+    const [done, failed] = await Promise.all([count("completed"), count("failed")]);
+    await patchRun(run, { progress_done: done, progress_failed: failed });
+  };
+
+  const cancelRequested = async () => {
+    const { data } = await a.from("simulation_runs").select("cancel_requested").eq("id", run.id).single();
+    return Boolean(data?.cancel_requested);
+  };
+
+  // Each persona answers its questions in order (so it can stay consistent with
+  // its own earlier answers); personas run in parallel.
+  const runPersona = async (group: ResponseRow[]) => {
+    const persona = profiles.get(group[0].persona_snapshot_id)!;
+    const previous: { question: string; response: string }[] = [];
+    for (const item of group) {
+      const question = questions.get(item.question_position)!;
+      if (item.status === "completed") {
+        previous.push({ question: question.text, response: item.response ?? "" });
+        continue;
+      }
+      if (item.status === "failed") continue;
+      if (cancelled || (await cancelRequested())) {
+        cancelled = true;
+        return;
+      }
+      if (Date.now() > deadline) {
+        await a
+          .from("simulation_responses")
+          .update({ status: "failed", error: "The run exceeded its time limit." })
+          .eq("id", item.id)
+          .eq("owner_id", run.owner_id);
+        continue;
+      }
+      const { data: claimed } = await a
+        .from("simulation_responses")
+        .update({ status: "running", claimed_at: new Date().toISOString() })
+        .eq("id", item.id)
+        .eq("owner_id", run.owner_id)
+        .eq("status", "pending")
+        .select("id");
+      if (!claimed?.length) continue;
+
+      let attempts = item.attempts;
+      let lastError: unknown = null;
+      let saved = false;
+      while (attempts < config.limits.maxAttempts && !saved) {
+        attempts++;
+        const started = Date.now();
+        try {
+          const result = await simulateResponse(
+            { config: cfg, persona, question: question.text, previous, stimuli: stimuli.refs },
+            stimuli.images,
+          );
+          const flags = checkResponse(result.data, persona);
+          const { error: saveErr } = await a
+            .from("simulation_responses")
+            .update({
+              status: "completed",
+              attempts,
+              response: result.data.response,
+              reasoning: result.data.reasoning,
+              relevant_traits: result.data.relevant_traits,
+              concerns: result.data.concerns,
+              sentiment: result.data.sentiment,
+              self_reported_confidence: result.data.self_reported_confidence,
+              missing_information: result.data.missing_information,
+              stimulus_refs: result.data.stimulus_refs,
+              flags,
+              raw_output: result.raw as never,
+              model: result.model,
+              prompt_version: result.promptVersion,
+              duration_ms: Date.now() - started,
+              completed_at: new Date().toISOString(),
+              error: null,
+            })
+            .eq("id", item.id)
+            .eq("owner_id", run.owner_id);
+          if (saveErr) throw new Error(saveErr.message);
+          previous.push({ question: question.text, response: result.data.response });
+          saved = true;
+        } catch (err) {
+          if (err instanceof AiUnavailableError) throw err;
+          lastError = err;
+          console.warn("[run-worker] attempt failed", item.id, err instanceof Error ? err.name : "unknown");
+          await a.from("simulation_responses").update({ attempts }).eq("id", item.id).eq("owner_id", run.owner_id);
+          if (attempts < config.limits.maxAttempts) await new Promise((r) => setTimeout(r, 1000 * 2 ** attempts));
+        }
+      }
+      if (!saved) {
+        await a
+          .from("simulation_responses")
+          .update({ status: "failed", attempts, error: safeError(lastError) })
+          .eq("id", item.id)
+          .eq("owner_id", run.owner_id);
+      }
+      await refreshProgress();
+    }
+  };
+
+  const queue = [...groups];
+  await Promise.all(
+    Array.from({ length: Math.min(config.limits.simulationConcurrency, queue.length) }, async () => {
+      while (queue.length && !cancelled) await runPersona(queue.shift()!);
+    }),
+  );
+  await refreshProgress();
+  return cancelled ? "cancelled" : "done";
+}
+
+// ── Analysis & report ──────────────────────────────────────────────────
+
+export async function analyzeRun(run: RunRow) {
+  const a = adminClient();
+  const owner = run.owner_id;
+  const cfg = run.experiment_config as unknown as ExperimentConfig;
+  await patchRun(run, { status: "analyzing", analysis_status: "running", analysis_error: null });
+  const stimuli = await loadStimuli(run, cfg);
+
+  const { data: rows, error } = await a
+    .from("simulation_responses")
+    .select("*")
+    .eq("run_id", run.id)
+    .eq("owner_id", owner)
+    .order("question_position");
+  if (error) throw new Error(error.message);
+  const completed = rows.filter((r) => r.status === "completed" && r.response);
+  if (!completed.length) {
+    await patchRun(run, {
+      status: "failed",
+      analysis_status: "failed",
+      error: "No simulated responses completed, so there is nothing to analyse.",
+      finished_at: new Date().toISOString(),
+    });
+    return;
+  }
+
+  const names = new Map(cfg.participants.map((p) => [p.snapshot_id, p.name]));
+  const { data: snaps } = await a.from("persona_snapshots").select("id, profile").in("id", [...names.keys()]).eq("owner_id", owner);
+  const profiles = new Map((snaps ?? []).map((s) => [s.id, personaProfile.parse(s.profile)]));
+  const questionText = new Map(cfg.questions.map((q) => [q.position, q.text]));
+
+  // 1. Quality flags: AI persona-consistency audit + deterministic repetition check.
+  const flagsById = new Map<string, ResponseFlag[]>(
+    rows.map((r) => [r.id, ((r.flags as ResponseFlag[]) ?? []).filter((f) => !["out_of_character", "contradiction", "invented_facts", "repetitive"].includes(f.code))]),
+  );
+  // The persona-consistency audit applies to interview answers, not recorded browser attempts.
+  for (const [snapshotId, profile] of cfg.target ? [] : profiles) {
+    const answers = completed.filter((r) => r.persona_snapshot_id === snapshotId);
+    if (!answers.length) continue;
+    try {
+      const refToId = new Map(answers.map((r, i) => [`A${i + 1}`, r.id]));
+      const result = await evaluatePersonaAnswers(
+        {
+          persona: profile,
+          answers: answers.map((r, i) => ({ ref: `A${i + 1}`, question: questionText.get(r.question_position) ?? "", response: r.response! })),
+          stimuli: stimuli.refs,
+        },
+        stimuli.images,
+      );
+      for (const [ref, flags] of result.flags) {
+        const id = refToId.get(ref)!;
+        flagsById.set(id, [...(flagsById.get(id) ?? []), ...flags]);
+      }
+    } catch (err) {
+      if (err instanceof AiUnavailableError) throw err;
+      console.warn("[run-worker] persona evaluation failed", err instanceof Error ? err.name : "unknown");
+    }
+  }
+  const ruleInput: RuleResponse[] = rows.map((r) => ({
+    id: r.id,
+    persona_snapshot_id: r.persona_snapshot_id,
+    persona: names.get(r.persona_snapshot_id) ?? "Participant",
+    question_position: r.question_position,
+    status: r.status,
+    response: r.response,
+    missing_information: r.missing_information,
+    flags: flagsById.get(r.id) ?? [],
+  }));
+  for (const [id, flag] of repetitionFlags(ruleInput)) {
+    flagsById.set(id, [...(flagsById.get(id) ?? []), flag]);
+  }
+  for (const r of rows) {
+    const flags = flagsById.get(r.id) ?? [];
+    if (JSON.stringify(flags) !== JSON.stringify(r.flags)) {
+      await a.from("simulation_responses").update({ flags }).eq("id", r.id).eq("owner_id", owner);
+    }
+  }
+  for (const r of ruleInput) r.flags = flagsById.get(r.id) ?? [];
+
+  // 2. Findings: deterministic rules + AI analysis (evidence-checked).
+  const snapshotOf = new Map(rows.map((r) => [r.id, r.persona_snapshot_id]));
+  const personasFor = (ids: string[]) => [...new Set(ids.map((id) => snapshotOf.get(id)!).filter(Boolean))];
+
+  const findings: {
+    type: string;
+    title: string;
+    observation: string;
+    interpretation: string | null;
+    recommendation: string | null;
+    importance: string;
+    evidence_response_ids: string[];
+    persona_snapshot_ids: string[];
+    source: "ai" | "rule";
+    model: string | null;
+    prompt_version: string | null;
+  }[] = [];
+
+  let analysisError: string | null = null;
+  try {
+    const refToId = new Map(completed.map((r, i) => [`R${i + 1}`, r.id]));
+    const result = await analyzeResponses({
+      config: cfg,
+      personas: [...profiles].map(([id, p]) => ({ name: names.get(id) ?? p.name, summary: personaSummary(p) })),
+      responses: completed.map((r, i) => ({
+        ref: `R${i + 1}`,
+        persona: names.get(r.persona_snapshot_id) ?? "Participant",
+        question_position: r.question_position,
+        response: r.response!,
+        concerns: r.concerns,
+        sentiment: r.sentiment,
+        missing_information: r.missing_information,
+        flags: (flagsById.get(r.id) ?? []).map((f) => f.code),
+        stimulus_refs: r.stimulus_refs,
+      })),
+      stimuli: stimuli.refs,
+    });
+    for (const f of result.data.findings) {
+      const evidence = [...new Set(f.evidence.map((ref) => refToId.get(ref)!).filter(Boolean))];
+      if (!evidence.length) continue; // never keep a finding without evidence
+      findings.push({
+        type: f.type,
+        title: f.title,
+        observation: f.observation,
+        interpretation: f.interpretation,
+        recommendation: f.recommendation,
+        importance: f.importance,
+        evidence_response_ids: evidence,
+        persona_snapshot_ids: personasFor(evidence),
+        source: "ai",
+        model: result.model,
+        prompt_version: result.promptVersion,
+      });
+    }
+  } catch (err) {
+    if (err instanceof AiUnavailableError) throw err;
+    analysisError = `AI analysis failed: ${safeError(err)} Rule-based findings are shown; retry the analysis to add AI findings.`;
+  }
+  const rules = ruleFindings(cfg, ruleInput);
+  if (cfg.target) {
+    const { data: steps } = await a
+      .from("browser_steps")
+      .select("response_id, step_index, action_type, target_description, url_before, url_after, outcome")
+      .eq("run_id", run.id)
+      .eq("owner_id", owner);
+    rules.push(
+      ...usabilityFindings(
+        cfg,
+        rows.map((r) => ({ id: r.id, persona: names.get(r.persona_snapshot_id) ?? "Participant", question_position: r.question_position, task_outcome: r.task_outcome })),
+        steps ?? [],
+      ),
+    );
+  }
+  for (const f of rules) {
+    findings.push({
+      ...f,
+      interpretation: null,
+      persona_snapshot_ids: personasFor(f.evidence_response_ids),
+      source: "rule",
+      model: null,
+      prompt_version: null,
+    });
+  }
+
+  await a.from("research_findings").delete().eq("run_id", run.id).eq("owner_id", owner);
+  const { data: saved, error: findErr } = await a
+    .from("research_findings")
+    .insert(findings.map((f, position) => ({ ...f, position, run_id: run.id, project_id: run.project_id, owner_id: owner })))
+    .select();
+  if (findErr) throw new Error(findErr.message);
+
+  // 3. Report (only when AI findings exist; otherwise the analysis must be retried first).
+  if (!analysisError) {
+    try {
+      await buildReport(run, cfg, saved, rows, profiles);
+    } catch (err) {
+      if (err instanceof AiUnavailableError) throw err;
+      analysisError = `Report generation failed: ${safeError(err)} Retry the analysis to generate the report.`;
+    }
+  }
+
+  await patchRun(run, {
+    status: "completed",
+    analysis_status: analysisError ? "failed" : "done",
+    analysis_error: analysisError,
+    finished_at: run.finished_at ?? new Date().toISOString(),
+  });
+}
+
+function personaSummary(p: PersonaProfile) {
+  return `${p.occupation}; ${p.experience_level}, ${p.technical_knowledge} technical knowledge, ${p.budget_sensitivity} budget sensitivity; motivated by ${p.motivations.slice(0, 2).join(", ")}; pain points: ${p.pain_points.slice(0, 2).join(", ")}`;
+}
+
+async function buildReport(
+  run: RunRow,
+  cfg: ExperimentConfig,
+  findings: { id: string; type: string; title: string; observation: string; interpretation: string | null; recommendation: string | null; importance: string; persona_snapshot_ids: string[] }[],
+  rows: ResponseRow[],
+  profiles: Map<string, PersonaProfile>,
+) {
+  const a = adminClient();
+  const refToId = new Map(findings.map((f, i) => [`F${i + 1}`, f.id]));
+  const completed = rows.filter((r) => r.status === "completed").length;
+  const failed = rows.filter((r) => r.status === "failed").length;
+  const flagged = rows.filter((r) => ((r.flags as ResponseFlag[]) ?? []).some((f) => f.code !== "missing_information")).length;
+
+  const result = await generateReport({
+    config: cfg,
+    findings: findings.map((f, i) => ({
+      ref: `F${i + 1}`,
+      type: f.type,
+      title: f.title,
+      observation: f.observation,
+      interpretation: f.interpretation,
+      recommendation: f.recommendation,
+      importance: f.importance,
+      participants: f.persona_snapshot_ids.length,
+    })),
+    stats: { participants: cfg.participants.length, questions: cfg.questions.length, completed, failed, flagged },
+  });
+  const ids = (list: string[]) => list.map((r) => refToId.get(r)!).filter(Boolean);
+  const points = (list: { text: string; findings: string[] }[]) => list.map((p) => ({ text: p.text, finding_ids: ids(p.findings) }));
+  const out = result.data;
+
+  const sections: ReportSections = {
+    executive_summary: out.executive_summary,
+    project_overview: cfg.project,
+    research_objectives: {
+      experiment_name: cfg.experiment.name,
+      experiment_type: cfg.experiment.type,
+      objective: cfg.experiment.objective,
+      hypothesis: cfg.experiment.hypothesis,
+      hypothesis_assessment: out.hypothesis_assessment,
+      questions: cfg.questions.map((q) => q.text),
+      evaluation_criteria: cfg.experiment.evaluation_criteria,
+      stimuli: (cfg.stimuli ?? []).map((st) => ({ ref: st.ref, caption: st.caption })),
+    },
+    segments: cfg.participants.map((p) => {
+      const profile = profiles.get(p.snapshot_id);
+      return {
+        snapshot_id: p.snapshot_id,
+        name: p.name,
+        version: p.version,
+        occupation: profile?.occupation ?? "",
+        experience_level: profile?.experience_level ?? "",
+        technical_knowledge: profile?.technical_knowledge ?? "",
+        budget_sensitivity: profile?.budget_sensitivity ?? "",
+        key_motivation: profile?.motivations[0] ?? "",
+        key_pain_point: profile?.pain_points[0] ?? "",
+      };
+    }),
+    key_findings: points(out.key_findings),
+    needs_and_pain_points: points(out.needs_and_pain_points),
+    concept_evaluation: points(out.concept_evaluation),
+    pricing_positioning: points(out.pricing_positioning),
+    contradictions_and_risks: points(out.contradictions_and_risks),
+    opportunities: points(out.opportunities),
+    recommended_actions: out.recommended_actions.map((r) => ({ ...r, finding_ids: ids(r.findings) })),
+    validation_plan: out.validation_plan.map((v) => ({ ...v, finding_ids: ids(v.findings) })),
+  };
+
+  // The current run is still "analyzing", so it is not part of this count.
+  const { count: earlierRuns } = await a
+    .from("simulation_runs")
+    .select("id", { count: "exact", head: true })
+    .eq("experiment_id", run.experiment_id)
+    .eq("owner_id", run.owner_id)
+    .eq("status", "completed");
+  const single = findings.filter((f) => f.persona_snapshot_ids.length === 1).length;
+  const warnings: string[] = [];
+  if (cfg.participants.length < 5) warnings.push(`Only ${cfg.participants.length} synthetic participants were simulated; treat every pattern as anecdotal.`);
+  if (failed) warnings.push(`${failed} simulated responses failed and are missing from the analysis.`);
+  if (flagged) warnings.push(`${flagged} responses were flagged for quality (inconsistency, repetition or ungrounded traits).`);
+  if (single) warnings.push(`${single} findings are supported by a single synthetic participant.`);
+  const runsOfExperiment = (earlierRuns ?? 0) + 1;
+  if (runsOfExperiment < 2) warnings.push("This experiment has been run once. Re-run it to check whether findings are stable.");
+  if (cfg.experiment.type === "pricing_exploration") warnings.push("Simulated price reactions are not willingness to pay.");
+  if (cfg.target) {
+    warnings.push(
+      "Task attempts were made by AI agents role-playing personas in a real browser. Completion rates show where the interface is unclear to an agent; they do not predict real users' success rates.",
+    );
+  }
+
+  const limitations: ReportLimitations = {
+    participants: cfg.participants.length,
+    questions: cfg.questions.length,
+    responses_completed: completed,
+    responses_failed: failed,
+    responses_flagged: flagged,
+    runs_of_experiment: runsOfExperiment,
+    single_perspective_findings: single,
+    warnings,
+    disclaimer: SYNTHETIC_DISCLAIMER,
+  };
+
+  const { data: existing } = await a.from("research_reports").select("id, version").eq("run_id", run.id).eq("owner_id", run.owner_id).maybeSingle();
+  const row = {
+    run_id: run.id,
+    project_id: run.project_id,
+    owner_id: run.owner_id,
+    title: `${cfg.experiment.name}: run #${run.run_number}`,
+    sections: sections as never,
+    limitations: limitations as never,
+    generated_by: (result.provider === "mock" ? "mock" : "ai") as "ai" | "mock",
+    model: result.model,
+    prompt_version: result.promptVersion,
+    is_demo: run.is_demo,
+    version: (existing?.version ?? 0) + 1,
+  };
+  const { error } = existing
+    ? await a.from("research_reports").update(row).eq("id", existing.id).eq("owner_id", run.owner_id)
+    : await a.from("research_reports").insert(row);
+  if (error) throw new Error(error.message);
+}

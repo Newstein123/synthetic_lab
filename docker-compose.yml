@@ -1,0 +1,23 @@
+# Local email testing with MailHog: http://localhost:8025
+#
+# Supabase Auth sends sign-up confirmation emails over SMTP. Go's SMTP client
+# only sends credentials over plain SMTP to "localhost", so a small relay shares
+# the Supabase auth container's network and forwards localhost:1025 to MailHog.
+# Start Supabase first; `npm run db:start` does both in the right order.
+services:
+  mailhog:
+    image: mailhog/mailhog:v1.0.1
+    container_name: synthetic-lab-mailhog
+    restart: unless-stopped
+    ports:
+      - "1025:1025" # SMTP
+      - "8025:8025" # Web UI and API
+
+  mailhog-relay:
+    image: alpine/socat:1.8.0.3
+    container_name: synthetic-lab-mailhog-relay
+    network_mode: "container:supabase_auth_synthetic-lab"
+    command: TCP-LISTEN:1025,fork,reuseaddr TCP:host.docker.internal:1025
+    restart: unless-stopped
+    depends_on:
+      - mailhog

@@ -1,10 +1,11 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Lets the e2e server (mock AI, port 3100) run next to a normal dev server.
+  distDir: process.env.NEXT_DIST_DIR ?? ".next",
+  serverExternalPackages: ["ws"],
   cacheComponents: true,
   partialPrefetching: true,
-  // Playwright launches native browser binaries; keep it out of the server bundle.
-  serverExternalPackages: ["playwright", "playwright-core"],
   turbopack: {
     rules: {
       "*.css": {

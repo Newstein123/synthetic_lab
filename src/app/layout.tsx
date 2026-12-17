@@ -16,15 +16,12 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: { default: "SyntheticLab", template: "%s · SyntheticLab" },
-  description: "Your AI-powered product research team.",
+  description: "Understand your potential customers. Experiment with your product ideas. Make better decisions before you build.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html
-      lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
-    >
+    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
       <body className="min-h-full">
         <TooltipProvider>{children}</TooltipProvider>
         <Toaster richColors position="bottom-right" />

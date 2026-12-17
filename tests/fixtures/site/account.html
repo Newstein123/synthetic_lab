@@ -1,0 +1,11 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>My account — Acme Invoices</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<header><strong>Acme Invoices</strong><a href="index.html">Home</a></header>
+<main id="main"></main>
+<script>
+  const signedIn = document.cookie.split("; ").some((c) => c.startsWith("acme_session="));
+  document.getElementById("main").innerHTML = signedIn
+    ? '<h1>My account</h1><p role="status">You are signed in. This account page shows your details: test@example.test</p>'
+    : '<h1>Log in required</h1><p>Please <a href="login.html">log in</a> first.</p>';
+</script>
+</body></html>

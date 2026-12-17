@@ -1,18 +1,32 @@
-import { handler, json, NotFoundError } from "@/lib/http";
-import { deleteRunCascade, getRunDetail } from "@/lib/repo/runs";
-import { isRunActive } from "@/lib/runner/registry";
+import { after } from "next/server";
+import { requireApiSession } from "@/lib/auth";
+import { config } from "@/lib/config";
+import { ACTIVE_RUN_STATUSES } from "@/lib/db/types";
+import { handler, json } from "@/lib/http";
+import { deleteRun, getRunDetail } from "@/lib/repo/runs";
+import { isWorkerActive, processRun } from "@/lib/research/run-worker";
 
-type Ctx = RouteContext<"/api/runs/[id]">;
+export const maxDuration = 800;
 
-export const GET = handler(async (_req: Request, ctx: Ctx) => {
-  const detail = await getRunDetail((await ctx.params).id);
-  if (!detail) throw new NotFoundError("Run not found");
-  return json(detail);
+/**
+ * Run status for polling. If an active run has not reported progress recently
+ * (for example after a server restart), the worker is resumed from the
+ * database state.
+ */
+export const GET = handler(async (_req: Request, ctx: RouteContext<"/api/runs/[id]">) => {
+  const session = await requireApiSession();
+  const detail = await getRunDetail(session.db, (await ctx.params).id);
+  const { run } = detail;
+  const last = new Date(run.heartbeat_at ?? run.created_at).getTime();
+  const stale = Date.now() - last > config.limits.staleRunMs;
+  // Browser runs are resumed by the browser worker (claim_browser_run), not here.
+  const resumed = run.runner === "server" && ACTIVE_RUN_STATUSES.includes(run.status as never) && stale && !isWorkerActive(run.id);
+  if (resumed) after(() => processRun(run.id));
+  return json({ ...detail, resumed });
 });
 
-export const DELETE = handler(async (_req: Request, ctx: Ctx) => {
-  const { id } = await ctx.params;
-  if (isRunActive(id)) return json({ error: "Stop the run before deleting it" }, 409);
-  await deleteRunCascade(id);
+export const DELETE = handler(async (_req: Request, ctx: RouteContext<"/api/runs/[id]">) => {
+  const session = await requireApiSession();
+  await deleteRun(session, (await ctx.params).id);
   return json({ ok: true });
 });

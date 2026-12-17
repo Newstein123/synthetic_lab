@@ -1,0 +1,17 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Log in — Acme Invoices</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<header><strong>Acme Invoices</strong><a href="index.html">Home</a></header>
+<main>
+  <h1>Log in</h1>
+  <p>Continue with your provider.</p>
+  <button id="go" type="button">Continue with Acme ID</button>
+</main>
+<script>
+  // Stands in for a social login: sets the site's session cookie, then returns to the app.
+  document.getElementById("go").addEventListener("click", () => {
+    document.cookie = "acme_session=test-account; path=/; max-age=86400";
+    localStorage.setItem("acme_user", "test@example.test");
+    location.href = "account.html";
+  });
+</script>
+</body></html>

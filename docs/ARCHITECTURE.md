@@ -1,95 +1,164 @@
 # Architecture
 
-One Next.js 16 app (App Router, Cache Components). Server components read through a repository layer; client
-components mutate through `/api/*` route handlers. Browser automation and AI calls run only on the server.
+One Next.js 16 app. Server components read data through repositories using the signed-in user's Supabase client,
+so **Row Level Security applies to every query**. Client components mutate through zod-validated route handlers.
+AI calls run only on the server.
 
 ```
 src/
-  app/(platform)/…            Dashboard UI: overview, projects, synthetic-users, scenarios, runs, reports, settings
-  app/api/…                   Route handlers (zod-validated input, errors mapped by lib/http.ts)
-  app/sandbox/invoicepro/…    Bundled demo target app (deliberately imperfect)
-  lib/db/                     Row types, DataStore interface, JSON store, Supabase store, demo seed
-  lib/repo/                   Domain queries/mutations (projects, synthetic users, scenarios, runs)
-  lib/ai/                     Gemini client + one module per AI service; prompts in lib/ai/prompts/
-  lib/browser/                Guarded Playwright session, observation extraction, action schema/validation/execution
-  lib/runner/                 Run engine + in-process registry (stop / approvals)
-  lib/analysis/               Deterministic signals, metrics, analysis orchestration
-  lib/security/url-guard.ts   Egress policy (schemes, DNS → IP ranges, metadata, domain allow-list)
-supabase/migrations/          PostgreSQL schema
+  proxy.ts                    Session refresh; redirects signed-out users to /login, 401 for /api
+  app/(auth)/                 Login, sign-up
+  app/(app)/                  Overview, projects, synthetic-users, experiments, runs, reports, decisions, settings
+  app/api/                    Route handlers (errors mapped by lib/http.ts; internal errors never leak)
+  lib/ai/                     Gemini client + one module per AI responsibility; prompts/ holds versioned prompts
+  lib/research/               Run worker, deterministic rules, diversity checks, run comparison, report types
+  lib/repo/                   Data access per domain (projects, personas, experiments, runs, reports, decisions)
+  lib/supabase/               Server (user), browser and admin (service-role) clients
+  lib/demo/seed.ts            Labelled InvoicePro demo content
+supabase/migrations/          Schema, constraints, indexes, RLS
 ```
 
-## AI services (`lib/ai`)
+## Data model
 
-Every call goes through `generateStructured()`:
-1. The zod schema is converted to Gemini's `responseJsonSchema`, with keywords Gemini doesn't support stripped.
-2. The response is validated with the **same** zod schema.
-3. On invalid output there is one corrective retry, with the validation error fed back to the model.
+All tables have UUID keys, timestamps and an `owner_id` that defaults to `auth.uid()`.
 
-| Service | Module | Notes |
+| Table | Purpose |
+| --- | --- |
+| `users` | Profile mirror of `auth.users` (trigger on sign-up) |
+| `projects` | Product context: description, industry, market, audience, problem, stage, objectives; `active`/`archived` |
+| `synthetic_users` | Editable persona profile with a `version` counter |
+| `persona_snapshots` | Immutable copy of a profile version; simulations reference these |
+| `research_experiments`, `experiment_questions`, `experiment_participants` | Experiment design |
+| `experiment_stimuli` | Screenshots/mockups shown to participants; files in the private `stimuli` bucket under `<owner_id>/<experiment_id>/` |
+| `simulation_runs` | One execution: status, progress, provider, model, prompt versions, **frozen experiment config**, heartbeat |
+| `simulation_responses` | One persona × question: raw model output, validated fields, flags, attempts, model, prompt version |
+| `research_findings` | Observation / interpretation / recommendation + `evidence_response_ids` |
+| `research_reports` | 13-section report (jsonb) + limitations, model, prompt version |
+| `decision_actions` | Action items linked to findings |
+
+**Ownership integrity.** Child tables reference parents with composite `(parent_id, owner_id)` foreign keys.
+Foreign-key checks bypass RLS, so without this a user could attach rows to someone else's project; with it, that
+is impossible at the database level. RLS policies are `owner_id = auth.uid()` for all operations, and snapshots
+have a restrictive policy that blocks updates.
+
+## AI pipeline
+
+Every call goes through `generateStructured()` in `lib/ai/gemini-client.ts`:
+
+1. The zod schema is converted to Gemini's `responseJsonSchema`, with unsupported keywords stripped.
+2. The response is parsed and validated with the same zod schema, then a semantic `check` (for example, evidence
+   references must exist).
+3. On failure there is one corrective retry with the error fed back; after that an `AiResponseError` is raised.
+   Unvalidated output is never returned.
+4. The result carries the raw output, model name and prompt version (`id@version`), which are stored.
+
+| Responsibility | Module | Prompt |
 | --- | --- | --- |
-| Synthetic user generation | `persona-service.ts` | Enforces distinct archetypes, traits and *behavior instructions* (Jaccard similarity check) |
-| Synthetic user customization | `persona-service.ts` | Applies a researcher instruction to one profile |
-| Task generation | `task-service.ts` | Goal-oriented tasks with observable completion conditions |
-| Browser action planning | `browser-agent.ts` | Input: persona, task, history, element list and screenshot. Output: one flat action JSON |
-| Browser observation analysis | `browser-agent.ts` | An independent verifier checks every "completed" claim against the page |
-| Usability report generation | `report-service.ts` | Findings must cite recorded action refs. Unknown refs trigger a retry, and findings without evidence are dropped |
+| Persona generation / explicit regeneration | `persona-generator.ts` | `persona-generation.v1` |
+| Experiment question suggestions | `experiment-planner.ts` | `experiment-planning.v1` |
+| Research simulation (one persona × one question, with screens) | `simulation-engine.ts` | `simulation.v2` |
+| Response evaluation (persona consistency audit) | `response-validator.ts` | `response-evaluation.v2` |
+| Research analysis | `research-analyzer.ts` | `research-analysis.v2` |
+| Report generation | `report-generator.ts` | `report-generation.v1` |
+| Browser action planning / completion verification | `browser-agent.ts` | `browser.v1` (planner, verifier) |
 
-## Run loop (`lib/runner/engine.ts`)
+## Stimuli (screens and mockups)
 
-For each synthetic user (up to 2 in parallel, each in its own `BrowserContext`) and each task, in order:
+- Uploaded through `POST /api/experiments/:id/stimuli`: the file type is detected from its bytes (PNG, JPEG,
+  WebP only), max 5 MB and 6 per experiment, and only while the experiment is still a draft.
+- Storage policies restrict each user to their own top-level folder; a check constraint ties every row's path to
+  its owner and experiment. Images are shown through short-lived signed URLs.
+- A run freezes the list (refs S1…Sn, captions, paths) in `experiment_config`. The worker downloads the images
+  once and sends them to Gemini with every simulation call and with the persona-consistency audit, so details
+  visible on a screen are not flagged as invented. Responses record `stimulus_refs`; analysis and reports name
+  the screens and note that reactions to static images are impressions, not observed behaviour.
+- Duplicating an experiment copies its files; deleting experiments, projects or demo data removes them.
+
+## Usability tests (browser worker)
+
+- **Authorization.** A project's test website (`test_url`, `test_allowed_domains`) is saved only with an explicit
+  confirmation, and the URL must pass the network guard.
+- **Experiment.** Type `usability_test`: each question is a task with a `success_criteria`, plus a step limit.
+  A run freezes `target` (URL, domains, step limit) in `experiment_config` and is created with `runner = 'browser'`.
+- **Worker** (`src/worker/index.ts`, `npm run worker`). It is separate from the web app and claims runs via
+  `claim_browser_run()` (service role only, `FOR UPDATE SKIP LOCKED`, reclaims runs with a heartbeat older than
+  2 min). `lib/browser/runner.ts` gives each persona an isolated `BrowserContext` and runs the tasks in order:
+
+  ```
+  observe page (elements tagged data-sl-id) → screenshot → browser_steps / browser-shots bucket
+    → Gemini plans one action (persona + task + history + elements + screenshot)
+    → validate (element must exist; payment fields refused; navigation guarded)
+      ├─ finish(completed) → independent verifier checks the page (2 rejections fail the task)
+      ├─ looks destructive → pending_approval; reviewer approves/denies in the UI (timeout = deny)
+      └─ execute via element handle → settle → record outcome
+  until completed, gave up, step limit, cancel or run deadline
+  ```
+
+- **Network guard** (`lib/security/url-guard.ts`, `lib/browser/session.ts`). Every request and WebSocket is
+  checked: http(s) only, no credentials in URLs, DNS resolved, private/link-local/CGNAT/reserved ranges and cloud
+  metadata blocked, loopback only with `SYNTHETICLAB_ALLOW_LOCAL_TARGETS`. Top-level navigations stay inside the
+  allowed domains and every redirect hop is validated. Downloads, uploads, pop-ups and dialogs are blocked or
+  dismissed, and service workers are disabled.
+- **Evidence.** Each persona × task is a `simulation_responses` row (`task_outcome`, steps, narrative, confusion
+  notes); `browser_steps` holds every action with its screenshot. Users can read but not write steps. Typed
+  passwords are masked, and identities are generated (`…@example.test`).
+- **Analysis.** It reuses the run pipeline. Rule findings add task failures, repeated clicks, back-and-forth
+  navigation, repeated errors and blocked/denied actions. The AI analysis is told the responses are recorded
+  agent behaviour, and the report warns that agent completion rates do not predict real users.
+
+## Saved test logins
+
+- A person signs in once with a dedicated test account, either in a window the worker opens
+  (`claim_login_recording`, headed Chromium, any public domain reachable so identity providers work, private
+  networks still blocked) or by uploading a Playwright storage-state file.
+- Only cookies and local storage for the project's allowed domains are kept (`filterToDomains`).
+  Identity-provider cookies are dropped. The state is encrypted with AES-256-GCM
+  (`SYNTHETICLAB_SESSION_KEY`, server and worker only) and expires with the earliest cookie, at most 7 days.
+- `test_sessions.encrypted_state` has no select or update grant for users (column-level privileges). Only the
+  service role reads or writes it.
+- Runs with `use_test_session` freeze the flag (never the session) and load and decrypt it at execution time. Each
+  persona gets its own context seeded with the state.
+
+## Run lifecycle
 
 ```
-observe page → screenshot (saved as evidence) → Gemini plans one action → validate
-   ├─ invalid → recorded as "rejected"; three in a row fails the task
-   ├─ finish(completed) → verifier checks the page → completed, or "rejected" and the loop continues
-   ├─ looks destructive → session waits for human Approve/Deny (times out to Deny)
-   └─ execute via element handle → settle (load, route change, network idle, quiet DOM) → record outcome
-until completion, give-up, step limit, stop, or run timeout
+POST /api/experiments/:id/runs
+  → validate limits, freeze persona snapshots + experiment config, create run + one pending item per persona × question
+  → 202, then after(): processRun(runId)
+
+processRun (service-role client, every query filtered by owner_id)
+  simulate: personas in parallel (concurrency 3); each persona answers its questions in order with its earlier
+            answers as context. Per item: claim → call → validate → deterministic flags → save. Up to 3 attempts
+            with backoff and a per-call timeout; failures are stored with a safe message. Cancel is checked before
+            every call; a 30-minute run deadline applies.
+  analyse:  AI persona-consistency audit → repetition flags → rule findings (gaps, failures, data quality)
+            → AI findings (refs must exist; findings without evidence are dropped) → report → completed
 ```
 
-After all sessions finish, the engine computes metrics, runs analysis, and sets the final status. If the server
-restarts, runs left "running" are marked *interrupted* on their next read.
+**Durability.** All state is in Postgres. `GET /api/runs/:id` restarts the worker when an active run's heartbeat is
+older than `SYNTHETICLAB_STALE_RUN_MS` (default 60s); items left `running` by a dead worker are released. To move
+to a queue (BullMQ, Workflow SDK, Supabase queues), call `processRun()` from the job; nothing else changes.
 
-## Evidence vs. interpretation
+## Reliability and research integrity
 
-- **Observed**: actions, outcomes, URLs, errors and screenshots recorded by the engine, plus deterministic
-  findings from `lib/analysis/signals.ts` (task failures, repeated actions, back-and-forth navigation, long paths,
-  interaction errors).
-- **AI interpretation**: the planner's reasoning and persona confusion notes, and the report's interpretation and
-  recommendations. These are labeled separately in the UI. AI-written evidence summaries carry
-  `observed_source: "ai_summary"` and link to the underlying trace.
-- **Demo**: seeded rows have `is_demo` / `mode: "demo"` and are labeled everywhere.
+| Requirement | Implementation |
+| --- | --- |
+| Persona consistency | Versioned profiles; immutable snapshots; earlier answers in context; AI audit flags `out_of_character`, `contradiction`, `invented_facts` |
+| Never change a persona silently | Simulations take the snapshot as input only; regeneration returns a draft that must be saved explicitly |
+| Structured outputs | zod schemas, validated parsing, corrective retry, raw output stored |
+| Evidence traceability | Findings store response ids; the analyzer rejects unknown refs; reports cite finding ids; the report appendix quotes the source responses |
+| Repeatability | Experiments lock after their first run; every run stores its frozen config, model and prompt versions; run-to-run comparison flags unstable findings and sentiment shifts |
+| Bias and diversity | Similarity checks on generated and saved personas; repetitive-answer detection; single-participant findings are labelled |
+| Limitations | Sample size, failures, flags, number of runs, warnings and a disclaimer on every report; `missing_information` becomes "unanswered question" findings |
+| Confidence | Shown as "self-reported by the model", never as a probability |
 
-## Security model
+## Security
 
-- **Authorization.** Projects require an explicit authorization confirmation, and every navigation is limited to
-  the authorized domains (subdomains included).
-- **Network guard.** Every request, including WebSockets, passes `checkUrl`:
-  - http(s) only, with no embedded credentials;
-  - DNS is resolved, and private, link-local, CGNAT, reserved and multicast ranges are blocked;
-  - cloud metadata hosts and IPs are always blocked;
-  - loopback is allowed only with `SYNTHETICLAB_ALLOW_LOCAL_TARGETS`.
-- **Redirects.** Top-level navigations are fetched with `maxRedirects: 0`, and each hop is validated before the
-  response is fulfilled. Chrome's own local-network heuristic is disabled because it misfires on fulfilled
-  documents; our guard is stricter.
-- **Isolation.** Each session gets a fresh context: no shared storage, service workers blocked, downloads
-  disabled, popups closed, dialogs dismissed, and file uploads impossible because no action exists for them.
-- **Constrained actions.** There are 8 action types. Targets must be `data-sl-id` handles from the current
-  observation. There are no selectors or scripts from the model, and payment fields are refused.
-- **Human approval** is required for clicks whose labels look destructive or financial.
-- **Limits.** Steps per task, action and navigation timeouts, a run timeout, and a cap on users per run.
-- **Data hygiene.**
-  - Generated `example.test` identities are used; never real credentials.
-  - Typed passwords are masked before storage.
-  - API keys exist only in server env vars and never enter the page under test.
-  - Sessions send an `X-SyntheticLab-Test: 1` header.
-
-## Production roadmap
-
-- **Supabase Auth.** Replace the single workspace owner with real users and add per-owner RLS policies.
-- **BullMQ + Redis workers** for runs: move `startRun`'s background execution into a job, keep stop and approval
-  in Redis pub/sub, and scale browser workers separately from the web tier.
-- **Screenshots** in Supabase Storage with signed URLs.
-- **DNS pinning** (resolve once and connect by IP) to close the DNS-rebinding window between the check and the
-  browser's own lookup.
-- **Optional login flows** with per-project test credentials kept in a secrets store.
+- Supabase Auth with cookie sessions; `proxy.ts` gates pages and API routes; every handler re-checks the session.
+- RLS plus composite ownership foreign keys; the service-role key is used only by the worker, which always scopes by `owner_id`.
+- zod validation and length limits on every input; React escaping (no `dangerouslySetInnerHTML`).
+- Limits: participants, questions, personas per project and generation, concurrent runs, plus a per-user AI rate limit.
+- Errors are logged by type and message only (no prompts or responses); clients get generic messages.
+- Usability tests: authorized sites only, network guard on every request, an isolated context per persona,
+  constrained actions, human approval for risky clicks, step, time and concurrency limits, and a worker process
+  separate from the web app.

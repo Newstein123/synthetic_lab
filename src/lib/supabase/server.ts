@@ -1,0 +1,29 @@
+import "server-only";
+import { createServerClient } from "@supabase/ssr";
+import { cookies } from "next/headers";
+import { config } from "@/lib/config";
+import type { Database } from "@/lib/db/database.types";
+
+/**
+ * Supabase client acting as the signed-in user (cookie session). Every query
+ * through it is subject to Row Level Security.
+ */
+export async function createClient() {
+  const cookieStore = await cookies();
+  return createServerClient<Database>(config.supabaseUrl, config.supabaseAnonKey, {
+    cookies: {
+      getAll() {
+        return cookieStore.getAll();
+      },
+      setAll(cookiesToSet) {
+        try {
+          cookiesToSet.forEach(({ name, value, options }) => cookieStore.set(name, value, options));
+        } catch {
+          // Called from a Server Component; the proxy refreshes the session instead.
+        }
+      },
+    },
+  });
+}
+
+export type Db = Awaited<ReturnType<typeof createClient>>;

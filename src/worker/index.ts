@@ -1,0 +1,112 @@
+/*
+ * Browser worker: runs usability-test simulations in headless Chromium.
+ *
+ *   npm run worker            (loads .env.local when present)
+ *
+ * Polls Postgres for queued browser runs (claim_browser_run uses
+ * FOR UPDATE SKIP LOCKED, so several workers can run side by side), executes
+ * them, and keeps a heartbeat so a crashed worker's run is picked up again.
+ * The web app never launches a browser. Health check: GET :WORKER_HEALTH_PORT/health
+ */
+import { createServer } from "node:http";
+import { hostname } from "node:os";
+import { recordLogin } from "@/lib/browser/login-recorder";
+import { executeBrowserRun } from "@/lib/browser/runner";
+import { getBrowser } from "@/lib/browser/session";
+import { adminClient } from "@/lib/supabase/admin";
+
+// Configuration is read lazily, so loading the env file here (after imports) is fine.
+try {
+  process.loadEnvFile(".env.local");
+} catch {
+  /* production: env comes from the container */
+}
+
+const WORKER_ID = `${hostname()}:${process.pid}`;
+const POLL_MS = Number(process.env.WORKER_POLL_MS ?? 2000);
+let stopping = false;
+let busy = false;
+
+async function claim() {
+  const { data, error } = await adminClient().rpc("claim_browser_run", { worker_id: WORKER_ID });
+  if (error) throw new Error(`claim failed: ${error.message}`);
+  return data?.[0] ?? null;
+}
+
+// Login recording opens a visible window, so it only makes sense where a person can see the screen.
+const RECORD_LOGINS = (process.env.WORKER_LOGIN_RECORDING ?? (process.env.NODE_ENV === "production" ? "false" : "true")) === "true";
+
+async function claimRecording() {
+  if (!RECORD_LOGINS) return null;
+  const { data, error } = await adminClient().rpc("claim_login_recording", { worker_id: WORKER_ID });
+  if (error) throw new Error(`recording claim failed: ${error.message}`);
+  return data?.[0] ?? null;
+}
+
+async function loop() {
+  console.log(`[worker] ${WORKER_ID} started; polling every ${POLL_MS}ms; login recording ${RECORD_LOGINS ? "on" : "off"}`);
+  while (!stopping) {
+    try {
+      const recording = await claimRecording();
+      if (recording) {
+        busy = true;
+        console.log(`[worker] opening login window for project ${recording.project_id}`);
+        await recordLogin(recording, { headless: process.env.WORKER_RECORDING_HEADLESS === "true" }).finally(() => {
+          busy = false;
+        });
+        continue;
+      }
+      const run = await claim();
+      if (!run) {
+        await new Promise((r) => setTimeout(r, POLL_MS));
+        continue;
+      }
+      busy = true;
+      console.log(`[worker] run ${run.id} claimed (${run.status})`);
+      try {
+        await executeBrowserRun(run, WORKER_ID);
+        console.log(`[worker] run ${run.id} finished`);
+      } catch (err) {
+        console.error(`[worker] run ${run.id} failed:`, err instanceof Error ? err.message : err);
+        await adminClient()
+          .from("simulation_runs")
+          .update({ status: "failed", error: "The browser worker failed while running this test.", finished_at: new Date().toISOString() })
+          .eq("id", run.id)
+          .not("status", "in", "(completed,cancelled)");
+      } finally {
+        busy = false;
+      }
+    } catch (err) {
+      console.error("[worker]", err instanceof Error ? err.message : err);
+      await new Promise((r) => setTimeout(r, POLL_MS * 2));
+    }
+  }
+}
+
+const port = Number(process.env.WORKER_HEALTH_PORT ?? 0);
+if (port) {
+  createServer((req, res) => {
+    if (req.url === "/health") {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ ok: true, worker: WORKER_ID, busy }));
+      return;
+    }
+    res.writeHead(404).end();
+  }).listen(port, () => console.log(`[worker] health on :${port}/health`));
+}
+
+async function shutdown() {
+  if (stopping) return;
+  stopping = true;
+  console.log("[worker] shutting down (current run resumes on another worker if interrupted)");
+  try {
+    await (await getBrowser()).close();
+  } catch {
+    /* browser may not have started */
+  }
+  process.exit(0);
+}
+process.on("SIGINT", shutdown);
+process.on("SIGTERM", shutdown);
+
+void loop();

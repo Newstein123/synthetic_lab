@@ -1,17 +1,27 @@
 import { cn } from "@/lib/utils";
 
+const COLORS = ["#4f46e5", "#0d9488", "#d97706", "#db2777", "#2563eb", "#7c3aed", "#059669", "#dc2626"];
+
+function colorFor(seed: string) {
+  let h = 0;
+  for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0;
+  return COLORS[h % COLORS.length];
+}
+
 export function PersonaAvatar({
   name,
-  color,
+  seed,
   size = "md",
   className,
 }: {
   name: string;
-  color: string;
+  /** Stable identifier (persona id) that picks the colour. */
+  seed?: string;
   size?: "sm" | "md" | "lg";
   className?: string;
 }) {
   const initials = name
+    .replace(/^mock persona /i, "")
     .split(/\s+/)
     .map((p) => p[0])
     .filter(Boolean)
@@ -22,7 +32,7 @@ export function PersonaAvatar({
   return (
     <div
       className={cn("flex shrink-0 items-center justify-center rounded-full font-semibold text-white", sizes[size], className)}
-      style={{ backgroundColor: color }}
+      style={{ backgroundColor: colorFor(seed ?? name) }}
       aria-hidden
     >
       {initials}

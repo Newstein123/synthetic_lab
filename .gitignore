@@ -43,3 +43,12 @@ next-env.d.ts
 
 # SyntheticLab local data (JSON store + screenshots)
 /.data/
+
+# Playwright
+/test-results/
+/playwright-report/
+
+# Supabase local state
+supabase/.branches
+supabase/.temp
+/.next-e2e/

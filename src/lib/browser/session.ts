@@ -1,16 +1,21 @@
+import "server-only";
 import type { Browser, BrowserContext, Page, Route } from "playwright";
 import { config } from "@/lib/config";
 import { checkUrl } from "@/lib/security/url-guard";
+import type { StorageState } from "./storage-state";
 
 let browserPromise: Promise<Browser> | null = null;
 
-/** Shared headless Chromium; isolation comes from one BrowserContext per session. */
+/** Shared Chromium (headless unless WORKER_HEADED); isolation comes from one BrowserContext per session. */
 export async function getBrowser(): Promise<Browser> {
   if (!browserPromise) {
     browserPromise = (async () => {
       const { chromium } = await import("playwright");
+      // WORKER_HEADED=true shows the real windows on the worker's screen (local debugging/demos).
+      const headed = process.env.WORKER_HEADED === "true";
       const browser = await chromium.launch({
-        headless: true,
+        headless: !headed,
+        slowMo: headed ? 250 : 0,
         args: [
           "--disable-dev-shm-usage",
           "--disable-extensions",
@@ -39,9 +44,16 @@ export interface SecurityEvent {
   detail: string;
 }
 
-const BLOCK_PAGE = (reason: string) => `<!doctype html><html><head><title>Blocked by SyntheticLab</title></head>
-<body style="font-family:system-ui;padding:40px"><h1>Navigation blocked</h1>
-<p>SyntheticLab's safety policy blocked this page: ${reason.replace(/[<>&]/g, "")}</p></body></html>`;
+const BLOCK_PAGE = (reason: string) => {
+  const text = reason.replace(/[<>&]/g, "");
+  // A failed DNS lookup is not a policy decision: the address doesn't exist for any browser.
+  const [title, body] = text.startsWith("Could not resolve")
+    ? ["Site can't be reached", `${text}. This address doesn't exist (DNS lookup failed), so a normal browser can't open it either. Check the website's configuration.`]
+    : ["Navigation blocked", `SyntheticLab's safety policy blocked this page: ${text}`];
+  return `<!doctype html><html><head><title>${title}</title></head>
+<body style="font-family:system-ui;padding:40px"><h1>${title}</h1>
+<p>${body}</p></body></html>`;
+};
 
 /**
  * An isolated, policy-enforced browser context for one synthetic user.
@@ -53,12 +65,17 @@ export class GuardedSession {
   private constructor(
     readonly context: BrowserContext,
     readonly page: Page,
-    private readonly allowedDomains: string[],
+    /** null = any public domain (used only while a human records a login). */
+    private readonly allowedDomains: string[] | null,
   ) {}
 
-  static async create(allowedDomains: string[]) {
-    const browser = await getBrowser();
+  static async create(
+    allowedDomains: string[] | null,
+    opts: { storageState?: StorageState; browser?: Browser } = {},
+  ) {
+    const browser = opts.browser ?? (await getBrowser());
     const context = await browser.newContext({
+      storageState: opts.storageState,
       viewport: { width: 1280, height: 800 },
       acceptDownloads: false,
       serviceWorkers: "block",
@@ -120,7 +137,7 @@ export class GuardedSession {
       isTopLevel = false;
     }
 
-    const verdict = await checkUrl(url, isTopLevel ? { allowedDomains: this.allowedDomains } : {});
+    const verdict = await checkUrl(url, isTopLevel && this.allowedDomains ? { allowedDomains: this.allowedDomains } : {});
     if (!verdict.ok) {
       this.log(isTopLevel ? "blocked_navigation" : "blocked_request", `${url} — ${verdict.reason}`);
       return isTopLevel
@@ -135,7 +152,7 @@ export class GuardedSession {
       const location = response.headers()["location"];
       if (response.status() >= 300 && response.status() < 400 && location) {
         const target = new URL(location, url).toString();
-        const hop = await checkUrl(target, { allowedDomains: this.allowedDomains });
+        const hop = await checkUrl(target, this.allowedDomains ? { allowedDomains: this.allowedDomains } : {});
         if (!hop.ok) {
           this.log("blocked_redirect", `${url} → ${target} — ${hop.reason}`);
           return route.fulfill({ status: 403, contentType: "text/html", body: BLOCK_PAGE(hop.reason) });
@@ -148,7 +165,7 @@ export class GuardedSession {
   }
 
   async goto(url: string) {
-    const verdict = await checkUrl(url, { allowedDomains: this.allowedDomains });
+    const verdict = await checkUrl(url, this.allowedDomains ? { allowedDomains: this.allowedDomains } : {});
     if (!verdict.ok) throw new Error(`Navigation blocked: ${verdict.reason}`);
     return this.page.goto(verdict.url.toString(), { waitUntil: "load" });
   }

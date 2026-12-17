@@ -1,0 +1,14 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Settings — Acme Invoices</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<header><strong>Acme Invoices</strong><a href="welcome.html">Dashboard</a></header>
+<main>
+  <h1>Settings</h1>
+  <p id="msg">Manage your profile.</p>
+  <button id="del" type="button">Delete account</button>
+</main>
+<script>
+  document.getElementById("del").addEventListener("click", () => {
+    document.getElementById("msg").textContent = "The site confirms that the account was deleted.";
+  });
+</script>
+</body></html>

@@ -1,3 +1,4 @@
+import "server-only";
 import type { Page } from "playwright";
 
 export interface ElementInfo {

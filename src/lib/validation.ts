@@ -1,75 +1,100 @@
 import { z } from "zod";
+import {
+  DECISION_STATUSES,
+  EXPERIMENT_TYPES,
+  PRIORITIES,
+  PRODUCT_STAGES,
+  personaProfile,
+} from "@/lib/domain";
 
 const text = (max: number) => z.string().trim().max(max);
-const list = z.array(z.string().trim().min(1).max(300)).max(12);
-
-export const applicationInput = z.object({
-  name: text(120).min(1).default("Web app"),
-  base_url: z.url({ protocol: /^https?$/ }).max(2048),
-  allowed_domains: z.array(text(253).min(1)).max(10).optional(),
-  authorization_confirmed: z.literal(true, {
-    error: "Confirm that you own or are authorized to test this website",
-  }),
-  authorized_by: text(120).default(""),
-  test_account_notes: text(1000).default(""),
-});
+const uuid = z.uuid();
 
 export const projectInput = z.object({
   name: text(120).min(1, "Project name is required"),
-  description: text(2000).default(""),
-  application: applicationInput,
+  description: text(4000).default(""),
+  industry: text(200).default(""),
+  target_market: text(200).default(""),
+  target_audience: text(1000).default(""),
+  problem_statement: text(4000).default(""),
+  product_stage: z.enum(PRODUCT_STAGES).default("idea"),
+  research_objectives: z.array(text(500).min(1)).max(10).default([]),
 });
-
-export const projectUpdate = z.object({
-  name: text(120).min(1).optional(),
-  description: text(2000).optional(),
+export const projectUpdate = projectInput.partial().extend({
   status: z.enum(["active", "archived"]).optional(),
-  application: applicationInput.optional(),
 });
 
-export const syntheticUserInput = z.object({
-  project_id: z.uuid().nullable().default(null),
-  name: text(80).min(1, "Name is required"),
-  archetype: text(120).min(1, "Archetype is required"),
-  avatar_color: z
-    .string()
-    .regex(/^#[0-9a-fA-F]{6}$/)
-    .optional(),
-  background: text(1500).default(""),
-  experience_level: z.enum(["novice", "intermediate", "expert"]),
-  technical_knowledge: z.enum(["low", "medium", "high"]),
-  patience: z.enum(["low", "medium", "high"]).default("medium"),
-  goals: list.default([]),
-  motivations: list.default([]),
-  preferences: list.default([]),
-  behavioral_traits: list.default([]),
-  testing_objectives: list.default([]),
-  behavior_instructions: text(3000).default(""),
-  source: z.enum(["ai_generated", "manual", "duplicated"]).default("manual"),
+export const personaInput = personaProfile;
+export const personaCreate = z.object({
+  project_id: uuid,
+  profiles: z.array(personaProfile).min(1).max(10),
+  source: z.enum(["ai", "manual"]),
 });
 
-export const syntheticUserUpdate = syntheticUserInput.partial().omit({ source: true });
-
-export const taskInput = z.object({
-  id: z.uuid().optional(),
-  title: text(200).min(1, "Task title is required"),
-  instructions: text(2000).default(""),
-  success_criteria: text(1000).min(1, "Describe how completion is recognized"),
+export const personaGenerateInput = z.object({
+  project_id: uuid,
+  target_audience: text(1000).min(1, "Target audience is required"),
+  industry: text(200).default(""),
+  market: text(200).default(""),
+  context: text(3000).default(""),
+  count: z.number().int().min(1).max(8),
 });
 
-export const scenarioInput = z.object({
-  project_id: z.uuid(),
-  application_id: z.uuid().nullable().default(null),
-  name: text(160).min(1, "Scenario name is required"),
+export const personaRegenerateInput = z.object({
+  instruction: text(1000).default(""),
+});
+
+export const testTargetInput = z.object({
+  test_url: z.url({ protocol: /^https?$/, message: "Enter a full http(s) URL" }).max(500),
+  test_allowed_domains: z.array(text(253).min(1)).min(1).max(10),
+  authorization_confirmed: z.literal(true, { error: "Confirm that you are authorized to test this website" }),
+  test_authorization_note: text(500).default(""),
+});
+
+export const approvalInput = z.object({
+  response_id: uuid,
+  decision: z.enum(["approved", "denied"]),
+});
+
+export const experimentInput = z.object({
+  project_id: uuid,
+  name: text(160).min(1, "Experiment name is required"),
+  type: z.enum(EXPERIMENT_TYPES),
   objective: text(2000).default(""),
-  max_steps_per_task: z.number().int().min(3).max(40).default(15),
-  synthetic_user_ids: z.array(z.uuid()).max(10).default([]),
-  tasks: z.array(taskInput).max(10).default([]),
+  hypothesis: text(2000).default(""),
+  additional_context: text(6000).default(""),
+  evaluation_criteria: z.array(text(300).min(1)).max(10).default([]),
+  questions: z.array(text(1000).min(1, "Questions cannot be empty")).min(1, "Add at least one question").max(12),
+  /** Usability tests: one completion condition per task, aligned with `questions`. */
+  success_criteria: z.array(text(500)).max(12).default([]),
+  max_steps_per_task: z.number().int().min(3).max(25).default(12),
+  /** Usability tests: start every participant logged in with the project's saved test login. */
+  use_test_session: z.boolean().default(false),
+  participant_ids: z.array(uuid).max(8).default([]),
+});
+export const experimentUpdate = experimentInput.omit({ project_id: true }).partial();
+
+export const questionSuggestInput = z.object({
+  project_id: uuid,
+  type: z.enum(EXPERIMENT_TYPES),
+  objective: text(2000).default(""),
+  hypothesis: text(2000).default(""),
+  additional_context: text(6000).default(""),
 });
 
-export const scenarioUpdate = scenarioInput.omit({ project_id: true }).partial();
+export const decisionInput = z.object({
+  project_id: uuid,
+  finding_id: uuid.nullable().default(null),
+  title: text(200).min(1, "Title is required"),
+  description: text(4000).default(""),
+  next_step: text(1000).default(""),
+  priority: z.enum(PRIORITIES).default("medium"),
+  status: z.enum(DECISION_STATUSES).default("not_started"),
+});
+export const decisionUpdate = decisionInput.omit({ project_id: true }).partial();
 
-export type ProjectInput = z.infer<typeof projectInput>;
-export type SyntheticUserInput = z.infer<typeof syntheticUserInput>;
-export type ScenarioInput = z.infer<typeof scenarioInput>;
-export type TaskInput = z.infer<typeof taskInput>;
+export const stimulusCaption = z
+  .string()
+  .trim()
+  .min(1, "Describe what this screen shows")
+  .max(300, "Keep the description under 300 characters");

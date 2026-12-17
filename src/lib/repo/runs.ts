@@ -1,139 +1,261 @@
-import { rm } from "node:fs/promises";
-import path from "node:path";
+import "server-only";
+import { activeModel } from "@/lib/ai/gemini-client";
+import { simulationPrompt } from "@/lib/ai/prompts/simulation.v2";
+import { researchAnalysisPrompt } from "@/lib/ai/prompts/research-analysis.v2";
+import { reportGenerationPrompt } from "@/lib/ai/prompts/report-generation.v1";
+import { responseEvaluationPrompt } from "@/lib/ai/prompts/response-evaluation.v2";
+import { browserPlannerPrompt, browserVerifierPrompt } from "@/lib/ai/prompts/browser.v1";
+import { isUsability } from "@/lib/domain";
+import type { Session } from "@/lib/auth";
 import { config } from "@/lib/config";
-import { db } from "@/lib/db";
-import type { Severity, TestRunRow } from "@/lib/db/types";
-import { isRunActive } from "@/lib/runner/registry";
+import { ACTIVE_RUN_STATUSES, type BrowserStepRow, type ExperimentConfig, type RunRow } from "@/lib/db/types";
+import { must } from "@/lib/db/util";
+import { ConflictError, InputError, LimitError } from "@/lib/errors";
+import { compareRuns } from "@/lib/research/compare";
+import { preflightStartUrl } from "@/lib/security/preflight";
+import type { Db } from "@/lib/supabase/server";
+import { getExperiment } from "./experiments";
+import { ensureSnapshot } from "./personas";
+import { getTestSession, isUsable } from "./test-sessions";
 
-const EXECUTING = new Set(["queued", "running", "awaiting_approval", "analyzing"]);
+const promptVersion = (p: { id: string; version: string }) => `${p.id}@${p.version}`;
 
-/** Runs left "running" by a previous server process can never finish; mark them interrupted. */
-async function reconcile(run: TestRunRow): Promise<TestRunRow> {
-  if (run.mode !== "live" || !EXECUTING.has(run.status) || isRunActive(run.id)) return run;
-  const store = await db();
-  const patch = {
-    status: "failed" as const,
-    error: "Interrupted: the server stopped while this run was executing",
-    finished_at: run.finished_at ?? new Date().toISOString(),
-    analysis_status: run.analysis_status === "running" ? ("failed" as const) : run.analysis_status,
-  };
-  await store.update("test_runs", run.id, patch);
-  const sessions = await store.list("browser_sessions", { run_id: run.id });
-  for (const s of sessions) {
-    if (s.status === "running" || s.status === "pending" || s.status === "awaiting_approval") {
-      await store.update("browser_sessions", s.id, { status: "failed", error: patch.error, pending_approval: null, current_task_id: null });
+/**
+ * Validates the experiment, freezes its configuration and persona snapshots,
+ * and creates the run with one pending item per participant × question.
+ * Execution happens in the background worker.
+ */
+export async function createRun({ db }: Session, experimentId: string): Promise<RunRow> {
+  const { provider, model } = activeModel();
+  const { experiment, questions, participantIds } = await getExperiment(db, experimentId);
+  const project = experiment.projects!;
+  if (project.status === "archived") throw new ConflictError("This project is archived. Restore it to run experiments.");
+  if (!questions.length) throw new InputError("Add at least one research question before running.");
+  if (!participantIds.length) throw new InputError("Select at least one synthetic participant before running.");
+  if (participantIds.length > config.limits.maxParticipants) {
+    throw new LimitError(`An experiment can have at most ${config.limits.maxParticipants} participants`);
+  }
+  if (questions.length > config.limits.maxQuestions) {
+    throw new LimitError(`An experiment can have at most ${config.limits.maxQuestions} questions`);
+  }
+  const usability = isUsability(experiment.type);
+  if (usability) {
+    if (!project.test_url || !project.test_authorized_at || !project.test_allowed_domains.length) {
+      throw new InputError("Set the project's authorized test website before running a usability test.");
+    }
+    const missing = questions.find((q) => !q.success_criteria?.trim());
+    if (missing) throw new InputError(`Task ${missing.position + 1} needs a completion condition.`);
+    if (experiment.use_test_session) {
+      if (!isUsable(await getTestSession(db, project.id))) {
+        throw new InputError("This test starts logged in, but the saved test login is missing or expired. Record it on the project page.");
+      }
+    } else {
+      // Logged-in tests may legitimately redirect anonymous visitors to a login page.
+      const preflight = await preflightStartUrl(project.test_url, project.test_allowed_domains);
+      if (!preflight.ok) throw new InputError(`The test website can't be opened: ${preflight.reason}`);
     }
   }
-  return { ...run, ...patch };
-}
+  const { count: active } = await db
+    .from("simulation_runs")
+    .select("id", { count: "exact", head: true })
+    .in("status", ACTIVE_RUN_STATUSES);
+  if ((active ?? 0) >= config.limits.maxConcurrentRuns) {
+    throw new LimitError(`You already have ${active} simulations running. Wait for one to finish before starting another.`);
+  }
 
-export async function listRuns(filter: { projectId?: string; scenarioId?: string } = {}) {
-  const store = await db();
-  const [rawRuns, scenarios, projects, sessions, findings] = await Promise.all([
-    store.list(
-      "test_runs",
-      {
-        ...(filter.projectId ? { project_id: filter.projectId } : {}),
-        ...(filter.scenarioId ? { scenario_id: filter.scenarioId } : {}),
+  const personas = must(await db.from("synthetic_users").select("*").in("id", participantIds).order("created_at"), "personas");
+  const stimuli = must(
+    await db.from("experiment_stimuli").select("*").eq("experiment_id", experimentId).order("position").order("created_at"),
+    "screens",
+  );
+  const snapshots = await Promise.all(personas.map((p) => ensureSnapshot(db, p)));
+
+  const cfg: ExperimentConfig = {
+    experiment: {
+      id: experiment.id,
+      name: experiment.name,
+      type: experiment.type,
+      objective: experiment.objective,
+      hypothesis: experiment.hypothesis,
+      additional_context: experiment.additional_context,
+      evaluation_criteria: experiment.evaluation_criteria,
+    },
+    project: {
+      name: project.name,
+      description: project.description,
+      industry: project.industry,
+      target_market: project.target_market,
+      target_audience: project.target_audience,
+      problem_statement: project.problem_statement,
+      product_stage: project.product_stage,
+    },
+    questions: questions.map((q) => ({ id: q.id, position: q.position, text: q.text, success_criteria: q.success_criteria })),
+    participants: personas.map((p, i) => ({ synthetic_user_id: p.id, snapshot_id: snapshots[i].id, version: p.version, name: p.name })),
+    target: usability
+      ? {
+          url: project.test_url!,
+          allowed_domains: project.test_allowed_domains,
+          max_steps_per_task: experiment.max_steps_per_task,
+          use_session: experiment.use_test_session,
+        }
+      : undefined,
+    stimuli: (usability ? [] : stimuli).map((st, i) => ({
+      id: st.id,
+      ref: `S${i + 1}`,
+      caption: st.caption,
+      storage_path: st.storage_path,
+      mime_type: st.mime_type,
+    })),
+  };
+
+  const { data: last } = await db
+    .from("simulation_runs")
+    .select("run_number")
+    .eq("experiment_id", experimentId)
+    .order("run_number", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  const insert = await db
+    .from("simulation_runs")
+    .insert({
+      project_id: project.id,
+      experiment_id: experimentId,
+      run_number: (last?.run_number ?? 0) + 1,
+      provider,
+      model,
+      is_demo: provider === "mock",
+      runner: usability ? "browser" : "server",
+      prompt_versions: {
+        ...(usability
+          ? { browser_planner: promptVersion(browserPlannerPrompt), browser_verifier: promptVersion(browserVerifierPrompt) }
+          : { simulation: promptVersion(simulationPrompt) }),
+        evaluation: promptVersion(responseEvaluationPrompt),
+        analysis: promptVersion(researchAnalysisPrompt),
+        report: promptVersion(reportGenerationPrompt),
       },
-      { orderBy: "created_at", ascending: false },
-    ),
-    store.list("test_scenarios"),
-    store.list("projects"),
-    store.list("browser_sessions"),
-    store.list("findings"),
-  ]);
-  const runs = await Promise.all(rawRuns.map(reconcile));
-  return runs.map((run) => ({
-    ...run,
-    scenario: scenarios.find((s) => s.id === run.scenario_id) ?? null,
-    project: projects.find((p) => p.id === run.project_id) ?? null,
-    session_count: sessions.filter((s) => s.run_id === run.id).length,
-    finding_count: findings.filter((f) => f.run_id === run.id).length,
-  }));
+      experiment_config: cfg as never,
+      progress_total: personas.length * questions.length,
+    })
+    .select()
+    .single();
+  if (insert.error?.code === "23505") throw new ConflictError("Another run of this experiment was just started. Refresh the page.");
+  const run = must(insert, "run");
+
+  must(
+    await db
+      .from("simulation_responses")
+      .insert(
+        cfg.participants.flatMap((p) =>
+          cfg.questions.map((q) => ({
+            run_id: run.id,
+            synthetic_user_id: p.synthetic_user_id,
+            persona_snapshot_id: p.snapshot_id,
+            question_id: q.id,
+            question_position: q.position,
+          })),
+        ),
+      )
+      .select("id"),
+    "responses",
+  );
+  return run;
 }
 
-export async function getRunDetail(id: string) {
-  const store = await db();
-  const found = await store.get("test_runs", id);
-  if (!found) return null;
-  const run = await reconcile(found);
-  const [scenario, project, sessions, actions, screenshots, findings, recommendations, tasks] =
-    await Promise.all([
-      store.get("test_scenarios", run.scenario_id),
-      store.get("projects", run.project_id),
-      store.list("browser_sessions", { run_id: id }, { orderBy: "created_at" }),
-      store.list("browser_actions", { run_id: id }, { orderBy: "created_at" }),
-      store.list("screenshots", { run_id: id }, { orderBy: "created_at" }),
-      store.list("findings", { run_id: id }),
-      store.list("recommendations", { run_id: id }),
-      store.list("test_tasks", { scenario_id: run.scenario_id }, { orderBy: "position" }),
+export async function listRuns(db: Db, opts: { projectId?: string; experimentId?: string; limit?: number } = {}) {
+  let q = db
+    .from("simulation_runs")
+    .select("*, research_experiments(name, type), projects(name)")
+    .order("created_at", { ascending: false })
+    .limit(opts.limit ?? 100);
+  if (opts.projectId) q = q.eq("project_id", opts.projectId);
+  if (opts.experimentId) q = q.eq("experiment_id", opts.experimentId);
+  return must(await q, "runs");
+}
+
+export async function getRun(db: Db, id: string) {
+  return must(await db.from("simulation_runs").select("*").eq("id", id).single(), "run");
+}
+
+export async function getRunDetail(db: Db, id: string) {
+  const [run, responses, findings, report, decisions] = await Promise.all([
+    db.from("simulation_runs").select("*, research_experiments(name, type), projects(name, is_demo)").eq("id", id).single(),
+    db.from("simulation_responses").select("*").eq("run_id", id).order("question_position"),
+    db.from("research_findings").select("*").eq("run_id", id).order("position"),
+    db.from("research_reports").select("id, version, generated_by, updated_at").eq("run_id", id).maybeSingle(),
+    db.from("decision_actions").select("id, finding_id, title, status"),
+  ]);
+  const findingRows = must(findings, "findings");
+  const findingIds = new Set(findingRows.map((f) => f.id));
+  const runRow = must(run, "run");
+  const responseRows = must(responses, "responses");
+
+  const { steps, liveShots } = runRow.runner === "browser" ? await loadBrowserEvidence(db, id, responseRows) : { steps: [], liveShots: {} };
+
+  return {
+    run: runRow,
+    responses: responseRows,
+    findings: findingRows,
+    report: report.data ?? null,
+    decisions: must(decisions, "decisions").filter((d) => d.finding_id && findingIds.has(d.finding_id)),
+    steps,
+    liveShots,
+  };
+}
+export type RunDetail = Awaited<ReturnType<typeof getRunDetail>>;
+
+export type BrowserStepView = BrowserStepRow & { screenshot_url: string | null };
+
+/** Recorded browser steps of a usability run, with short-lived screenshot URLs. */
+export async function loadBrowserEvidence(db: Db, runId: string, responses: { id: string; live_screenshot_path: string | null }[]) {
+  const stepRows = must(await db.from("browser_steps").select("*").eq("run_id", runId).order("step_index"), "steps");
+  const paths = [...new Set([...stepRows.map((s) => s.screenshot_path), ...responses.map((r) => r.live_screenshot_path)].filter((p): p is string => Boolean(p)))];
+  const urls = new Map<string, string>();
+  if (paths.length) {
+    const { data } = await db.storage.from("browser-shots").createSignedUrls(paths, 3600);
+    for (const d of data ?? []) if (d.path && d.signedUrl) urls.set(d.path, d.signedUrl);
+  }
+  const steps: BrowserStepView[] = stepRows.map((s) => ({ ...s, screenshot_url: s.screenshot_path ? urls.get(s.screenshot_path) ?? null : null }));
+  const liveShots: Record<string, string> = {};
+  for (const r of responses) if (r.live_screenshot_path && urls.has(r.live_screenshot_path)) liveShots[r.id] = urls.get(r.live_screenshot_path)!;
+  return { steps, liveShots };
+}
+
+export async function requestCancel({ db }: Session, id: string) {
+  const run = await getRun(db, id);
+  if (!ACTIVE_RUN_STATUSES.includes(run.status as never)) throw new ConflictError("This run is not running.");
+  if (run.status === "analyzing") throw new ConflictError("Simulation already finished; analysis cannot be cancelled.");
+  return must(
+    await db.from("simulation_runs").update({ cancel_requested: true }).eq("id", id).select().single(),
+    "run",
+  );
+}
+
+export async function deleteRun({ db }: Session, id: string) {
+  const run = await getRun(db, id);
+  if (ACTIVE_RUN_STATUSES.includes(run.status as never)) throw new ConflictError("Cancel the run before deleting it.");
+  must(await db.from("simulation_runs").delete().eq("id", id).select("id").single(), "run");
+}
+
+/** Compares this run with the previous completed run of the same experiment, if there is one. */
+export async function compareWithPrevious(db: Db, run: RunRow) {
+  const { data: previous } = await db
+    .from("simulation_runs")
+    .select("id, run_number")
+    .eq("experiment_id", run.experiment_id)
+    .eq("status", "completed")
+    .lt("run_number", run.run_number)
+    .order("run_number", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (!previous) return null;
+  const load = async (runId: string) => {
+    const [f, r] = await Promise.all([
+      db.from("research_findings").select("id, type, title, observation").eq("run_id", runId),
+      db.from("simulation_responses").select("question_position, sentiment, status").eq("run_id", runId),
     ]);
-  const userIds = sessions.map((s) => s.synthetic_user_id);
-  const syntheticUsers = userIds.length ? await store.list("synthetic_users", { id: userIds }) : [];
-  const application = scenario?.application_id
-    ? await store.get("applications", scenario.application_id)
-    : null;
-  const severityRank: Record<Severity, number> = { critical: 0, high: 1, medium: 2, low: 3 };
-  findings.sort((a, b) => severityRank[a.severity] - severityRank[b.severity]);
-  return {
-    run,
-    scenario,
-    project,
-    application,
-    tasks,
-    sessions,
-    syntheticUsers,
-    actions,
-    screenshots,
-    findings,
-    recommendations,
+    return { findings: must(f, "findings"), responses: must(r, "responses") };
   };
-}
-
-export type RunDetail = NonNullable<Awaited<ReturnType<typeof getRunDetail>>>;
-
-export async function deleteRunCascade(runId: string) {
-  const store = await db();
-  const findings = await store.list("findings", { run_id: runId });
-  if (findings.length) await store.remove("recommendations", { run_id: runId });
-  await store.remove("findings", { run_id: runId });
-  await store.remove("screenshots", { run_id: runId });
-  await store.remove("browser_actions", { run_id: runId });
-  await store.remove("browser_sessions", { run_id: runId });
-  await store.remove("test_runs", { id: runId });
-  await rm(path.join(config.dataDir, "screenshots", runId), { recursive: true, force: true });
-}
-
-export async function getDashboardStats() {
-  const store = await db();
-  const [projects, syntheticUsers, runs, sessions, findings] = await Promise.all([
-    store.list("projects"),
-    store.list("synthetic_users"),
-    store.list("test_runs", undefined, { orderBy: "created_at", ascending: false }),
-    store.list("browser_sessions"),
-    store.list("findings", undefined, { orderBy: "created_at", ascending: false }),
-  ]);
-  const liveRunIds = new Set(runs.filter((r) => !r.is_demo).map((r) => r.id));
-  const count = (pred: (r: (typeof sessions)[number]["task_results"][number]) => boolean, live: boolean) =>
-    sessions
-      .filter((s) => liveRunIds.has(s.run_id) === live)
-      .reduce((n, s) => n + s.task_results.filter(pred).length, 0);
-  return {
-    projects: projects.length,
-    syntheticUsers: syntheticUsers.length,
-    testsExecuted: runs.filter((r) => !r.is_demo).length,
-    demoRuns: runs.filter((r) => r.is_demo).length,
-    tasksCompleted: count((t) => t.status === "completed", true),
-    tasksAttempted: count((t) => t.status !== "not_started", true),
-    demoTasksCompleted: count((t) => t.status === "completed", false),
-    recentRuns: runs.slice(0, 5).map((r) => ({
-      ...r,
-      project: projects.find((p) => p.id === r.project_id) ?? null,
-    })),
-    recentFindings: findings.slice(0, 5).map((f) => ({
-      ...f,
-      run: runs.find((r) => r.id === f.run_id) ?? null,
-    })),
-  };
+  const [a, b] = await Promise.all([load(previous.id), load(run.id)]);
+  return { previous, comparison: compareRuns(a, b) };
 }

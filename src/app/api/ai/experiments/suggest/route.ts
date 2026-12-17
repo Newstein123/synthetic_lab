@@ -1,0 +1,15 @@
+import { suggestExperimentPlan } from "@/lib/ai/experiment-planner";
+import { requireApiSession } from "@/lib/auth";
+import { handler, json, readJson } from "@/lib/http";
+import { aiRateLimit } from "@/lib/rate-limit";
+import { getProject } from "@/lib/repo/projects";
+import { questionSuggestInput } from "@/lib/validation";
+
+export const POST = handler(async (req: Request) => {
+  const session = await requireApiSession();
+  aiRateLimit(session.userId);
+  const input = questionSuggestInput.parse(await readJson(req));
+  const project = await getProject(session.db, input.project_id);
+  const result = await suggestExperimentPlan({ ...input, product: project });
+  return json({ plan: result.data, model: result.model, provider: result.provider });
+});

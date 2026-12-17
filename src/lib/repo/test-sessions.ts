@@ -1,0 +1,98 @@
+import "server-only";
+import type { Session } from "@/lib/auth";
+import { filterToDomains, storageState } from "@/lib/browser/storage-state";
+import { maybe, must } from "@/lib/db/util";
+import { ConflictError, InputError } from "@/lib/errors";
+import { adminClient } from "@/lib/supabase/admin";
+import type { Db } from "@/lib/supabase/server";
+import { encryptSession, sessionKeyConfigured } from "@/lib/security/session-crypto";
+import { getProject } from "./projects";
+
+// Columns users may read (the encrypted state is never selected through the user client).
+const PUBLIC_COLUMNS = "id, project_id, status, source, cookie_count, domains, expires_at, recorded_at, error, updated_at";
+
+// The recorder heartbeats every second while its window is open (bumping updated_at).
+const WINDOW_STALE_MS = 30_000;
+
+export async function getTestSession(db: Db, projectId: string) {
+  const row = maybe(await db.from("test_sessions").select(PUBLIC_COLUMNS).eq("project_id", projectId).maybeSingle(), "test session");
+  if (!row) return null;
+  // A window whose worker stopped (restart, crash) can never be saved; show it as closed instead of waiting forever.
+  if ((row.status === "recording" || row.status === "save_requested") && Date.now() - new Date(row.updated_at).getTime() > WINDOW_STALE_MS) {
+    return { ...row, status: "failed", error: "The login window was closed because the browser worker stopped. Record the login again.", expired: false };
+  }
+  return { ...row, expired: row.status === "active" && !isUsable(row) };
+}
+export type TestSessionView = NonNullable<Awaited<ReturnType<typeof getTestSession>>>;
+
+export function isUsable(s: { status: string; expires_at: string | null } | null) {
+  return Boolean(s && s.status === "active" && s.expires_at && new Date(s.expires_at).getTime() > Date.now());
+}
+
+async function assertReady(db: Db, projectId: string) {
+  if (!sessionKeyConfigured()) {
+    throw new InputError("Saved test logins are not configured: set SYNTHETICLAB_SESSION_KEY on the server and the worker.");
+  }
+  const project = await getProject(db, projectId);
+  if (!project.test_url || !project.test_authorized_at) throw new InputError("Set the project's authorized test website first.");
+  return project;
+}
+
+/** Asks a browser worker with a screen to open a window where the user signs in by hand. */
+export async function requestRecording({ db }: Session, projectId: string) {
+  await assertReady(db, projectId);
+  await db.from("test_sessions").delete().eq("project_id", projectId);
+  return must(
+    await db.from("test_sessions").insert({ project_id: projectId, status: "recording_requested", source: "recorded" }).select(PUBLIC_COLUMNS).single(),
+    "test session",
+  );
+}
+
+/** The user finished signing in: the worker captures the session on its next poll. */
+export async function requestSave({ db }: Session, projectId: string) {
+  const current = await getTestSession(db, projectId);
+  if (current?.status !== "recording") throw new ConflictError("No login window is open for this project.");
+  return must(await db.from("test_sessions").update({ status: "save_requested" }).eq("project_id", projectId).select(PUBLIC_COLUMNS).single(), "test session");
+}
+
+export async function cancelRecording({ db }: Session, projectId: string) {
+  await db
+    .from("test_sessions")
+    .update({ status: "cancelled", error: "Cancelled by the user." })
+    .eq("project_id", projectId)
+    .in("status", ["recording_requested", "recording", "save_requested"]);
+}
+
+export async function revokeTestSession({ db }: Session, projectId: string) {
+  await db.from("test_sessions").delete().eq("project_id", projectId);
+}
+
+/**
+ * Saves an uploaded Playwright storage-state file. Only cookies and local
+ * storage for the project's allowed domains are kept, then encrypted.
+ * The write goes through the service role because users cannot write the encrypted column.
+ */
+export async function uploadTestSession({ db, userId }: Session, projectId: string, json: unknown) {
+  const project = await assertReady(db, projectId);
+  const parsed = storageState.safeParse(json);
+  if (!parsed.success) throw new InputError("This is not a Playwright storage-state file (expected { cookies: [...], origins: [...] }).");
+  const filtered = filterToDomains(parsed.data, project.test_allowed_domains);
+  if (!filtered.cookieCount && !filtered.state.origins.length) {
+    throw new InputError(`The file has no cookies or storage for ${project.test_allowed_domains.join(", ")}. Sign in on that site before saving the file.`);
+  }
+  const row = {
+    owner_id: userId,
+    project_id: projectId,
+    status: "active",
+    source: "uploaded",
+    encrypted_state: encryptSession(JSON.stringify(filtered.state)),
+    cookie_count: filtered.cookieCount,
+    domains: filtered.domains,
+    expires_at: filtered.expiresAt?.toISOString() ?? null,
+    recorded_at: new Date().toISOString(),
+    error: null,
+  };
+  const { error } = await adminClient().from("test_sessions").upsert(row, { onConflict: "project_id" });
+  if (error) throw new Error(error.message);
+  return getTestSession(db, projectId);
+}

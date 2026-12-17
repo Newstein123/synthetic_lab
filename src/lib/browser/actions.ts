@@ -1,7 +1,7 @@
+import "server-only";
 import type { Page } from "playwright";
 import { z } from "zod";
 import { config } from "@/lib/config";
-import type { ActionType } from "@/lib/db/types";
 import { checkUrl } from "@/lib/security/url-guard";
 import { describeElement, type ElementInfo, type Observation } from "./observe";
 
@@ -9,6 +9,8 @@ import { describeElement, type ElementInfo, type Observation } from "./observe";
  * What the planner may return. Flat on purpose (Gemini structured output
  * handles flat objects best); turned into a discriminated action by validateAction.
  */
+export type ActionType = "navigate" | "click" | "fill" | "select" | "scroll" | "wait" | "screenshot" | "finish";
+
 export const plannerOutput = z.object({
   thought: z.string().max(600).describe("Your reasoning as this persona, first person, 1-3 sentences"),
   observation_summary: z.string().max(400).describe("What the current page shows that matters for the task"),

@@ -2,78 +2,71 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, ShieldCheck } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { NativeSelect } from "@/components/native-select";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { api, toastError } from "@/lib/api-client";
-import type { ApplicationRow, ProjectRow } from "@/lib/db/types";
+import { PRODUCT_STAGE_LABELS, PRODUCT_STAGES } from "@/lib/domain";
+
+export interface ProjectValues {
+  name: string;
+  description: string;
+  industry: string;
+  target_market: string;
+  target_audience: string;
+  problem_statement: string;
+  product_stage: (typeof PRODUCT_STAGES)[number];
+  research_objectives: string[];
+}
+
+const EMPTY: ProjectValues = {
+  name: "",
+  description: "",
+  industry: "",
+  target_market: "",
+  target_audience: "",
+  problem_statement: "",
+  product_stage: "idea",
+  research_objectives: [],
+};
 
 export function ProjectForm({
   project,
-  application,
   onSaved,
+  onCancel,
 }: {
-  project?: ProjectRow;
-  application?: ApplicationRow | null;
+  project?: ProjectValues & { id: string };
   onSaved?: () => void;
+  onCancel?: () => void;
 }) {
   const router = useRouter();
-  const editing = Boolean(project);
+  const [form, setForm] = useState<ProjectValues>(project ?? EMPTY);
+  const [objectives, setObjectives] = useState((project?.research_objectives ?? []).join("\n"));
   const [saving, setSaving] = useState(false);
-  const [form, setForm] = useState({
-    name: project?.name ?? "",
-    description: project?.description ?? "",
-    appName: application?.name ?? "Web app",
-    baseUrl: application?.base_url ?? "",
-    allowedDomains: application?.allowed_domains.join(", ") ?? "",
-    notes: application?.test_account_notes ?? "",
-    authorizedBy: application?.authorized_by ?? "",
-    authorized: application?.authorization_confirmed ?? false,
-  });
-  const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) =>
-    setForm((f) => ({ ...f, [key]: value }));
-
-  let derivedHost = "";
-  try {
-    derivedHost = form.baseUrl ? new URL(form.baseUrl).hostname : "";
-  } catch {}
+  const set = <K extends keyof ProjectValues>(k: K, v: ProjectValues[K]) => setForm((f) => ({ ...f, [k]: v }));
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!form.authorized) {
-      toast.error("Confirm that you are authorized to test this website.");
-      return;
-    }
     setSaving(true);
-    const domains = form.allowedDomains
-      .split(/[,\s]+/)
-      .map((d) => d.trim())
-      .filter(Boolean);
     const body = {
-      name: form.name,
-      description: form.description,
-      application: {
-        name: form.appName || "Web app",
-        base_url: form.baseUrl,
-        allowed_domains: domains.length ? domains : undefined,
-        authorization_confirmed: true,
-        authorized_by: form.authorizedBy,
-        test_account_notes: form.notes,
-      },
+      ...form,
+      research_objectives: objectives
+        .split("\n")
+        .map((s) => s.trim())
+        .filter(Boolean),
     };
     try {
-      if (editing) {
-        await api(`/api/projects/${project!.id}`, { method: "PATCH", body });
-        toast.success("Project updated");
+      if (project) {
+        await api(`/api/projects/${project.id}`, { method: "PATCH", body });
+        toast.success("Project saved");
         onSaved?.();
         router.refresh();
       } else {
-        const created = await api<ProjectRow>("/api/projects", { method: "POST", body });
+        const { project: created } = await api<{ project: { id: string } }>("/api/projects", { method: "POST", body });
         toast.success("Project created");
         router.push(`/projects/${created.id}`);
       }
@@ -84,110 +77,85 @@ export function ProjectForm({
     }
   }
 
-  const fields = (
-    <>
-      <div className="grid gap-4 md:grid-cols-2">
-        <div className="space-y-2">
-          <Label htmlFor="name">Project name</Label>
-          <Input id="name" required value={form.name} onChange={(e) => set("name", e.target.value)} placeholder="InvoicePro" />
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="appName">Website label</Label>
-          <Input id="appName" value={form.appName} onChange={(e) => set("appName", e.target.value)} placeholder="Production web app" />
-        </div>
-      </div>
-      <div className="space-y-2">
-        <Label htmlFor="description">Description</Label>
-        <Textarea
-          id="description"
-          rows={3}
-          value={form.description}
-          onChange={(e) => set("description", e.target.value)}
-          placeholder="What does the product do and who is it for? This context helps generate realistic synthetic users."
-        />
-      </div>
-      <div className="grid gap-4 md:grid-cols-2">
-        <div className="space-y-2">
-          <Label htmlFor="baseUrl">Website URL</Label>
-          <Input
-            id="baseUrl"
-            type="url"
-            required
-            value={form.baseUrl}
-            onChange={(e) => set("baseUrl", e.target.value)}
-            placeholder="https://staging.example.com"
-          />
-          <p className="text-xs text-muted-foreground">Prefer a staging environment. Private network addresses are blocked.</p>
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="domains">Authorized domains</Label>
-          <Input
-            id="domains"
-            value={form.allowedDomains}
-            onChange={(e) => set("allowedDomains", e.target.value)}
-            placeholder={derivedHost || "example.com, app.example.com"}
-          />
-          <p className="text-xs text-muted-foreground">
-            Navigation outside these domains (and their subdomains) is blocked. Defaults to the URL host.
-          </p>
-        </div>
-      </div>
-      <div className="space-y-2">
-        <Label htmlFor="notes">Test account notes</Label>
-        <Textarea
-          id="notes"
-          rows={2}
-          value={form.notes}
-          onChange={(e) => set("notes", e.target.value)}
-          placeholder="e.g. Sign-up is open on staging; use generated example.test emails. Never enter real customer credentials."
-        />
-      </div>
-      <div className="rounded-lg border border-primary/20 bg-accent/50 p-4">
-        <div className="flex items-start gap-3">
-          <Checkbox
-            id="authorized"
-            checked={form.authorized}
-            onCheckedChange={(v) => set("authorized", Boolean(v))}
-            className="mt-0.5"
-          />
-          <div className="space-y-2">
-            <Label htmlFor="authorized" className="flex items-center gap-1.5 leading-snug">
-              <ShieldCheck className="size-4 text-primary" /> I own this website or have written authorization to run automated tests against it.
-            </Label>
-            <Input
-              value={form.authorizedBy}
-              onChange={(e) => set("authorizedBy", e.target.value)}
-              placeholder="Authorized by (name / team)"
-              className="max-w-sm bg-background"
-            />
-          </div>
-        </div>
-      </div>
-    </>
-  );
-
   return (
-    <form onSubmit={submit} className="space-y-6">
-      {editing ? (
-        <div className="space-y-4">{fields}</div>
-      ) : (
-        <Card>
-          <CardHeader>
-            <CardTitle>Project & website</CardTitle>
-            <CardDescription>Synthetic users will start every task from the website URL.</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">{fields}</CardContent>
-        </Card>
-      )}
+    <form onSubmit={submit} className="space-y-5">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-2 sm:col-span-2">
+          <Label htmlFor="pr-name">Project name</Label>
+          <Input id="pr-name" required maxLength={120} value={form.name} onChange={(e) => set("name", e.target.value)} placeholder="e.g. InvoicePro" />
+        </div>
+        <div className="space-y-2 sm:col-span-2">
+          <Label htmlFor="pr-desc">Product description</Label>
+          <Textarea
+            id="pr-desc"
+            rows={3}
+            maxLength={4000}
+            value={form.description}
+            onChange={(e) => set("description", e.target.value)}
+            placeholder="What does the product do, and for whom?"
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="pr-industry">Industry</Label>
+          <Input id="pr-industry" maxLength={200} value={form.industry} onChange={(e) => set("industry", e.target.value)} placeholder="e.g. Financial software" />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="pr-market">Target market</Label>
+          <Input id="pr-market" maxLength={200} value={form.target_market} onChange={(e) => set("target_market", e.target.value)} placeholder="e.g. Southeast Asia" />
+        </div>
+        <div className="space-y-2 sm:col-span-2">
+          <Label htmlFor="pr-audience">Target audience</Label>
+          <Input
+            id="pr-audience"
+            maxLength={1000}
+            value={form.target_audience}
+            onChange={(e) => set("target_audience", e.target.value)}
+            placeholder="e.g. Freelancers and small businesses"
+          />
+        </div>
+        <div className="space-y-2 sm:col-span-2">
+          <Label htmlFor="pr-problem">Problem statement</Label>
+          <Textarea
+            id="pr-problem"
+            rows={2}
+            maxLength={4000}
+            value={form.problem_statement}
+            onChange={(e) => set("problem_statement", e.target.value)}
+            placeholder="e.g. Freelancers struggle with complicated invoicing tools."
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="pr-stage">Product stage</Label>
+          <NativeSelect id="pr-stage" value={form.product_stage} onChange={(e) => set("product_stage", e.target.value as ProjectValues["product_stage"])}>
+            {PRODUCT_STAGES.map((s) => (
+              <option key={s} value={s}>
+                {PRODUCT_STAGE_LABELS[s]}
+              </option>
+            ))}
+          </NativeSelect>
+        </div>
+        <div className="space-y-2 sm:col-span-2">
+          <Label htmlFor="pr-obj">
+            Research objectives <span className="font-normal text-muted-foreground">(one per line)</span>
+          </Label>
+          <Textarea
+            id="pr-obj"
+            rows={3}
+            value={objectives}
+            onChange={(e) => setObjectives(e.target.value)}
+            placeholder={"Understand how freelancers invoice today\nExplore attitudes to subscription pricing"}
+          />
+        </div>
+      </div>
       <div className="flex justify-end gap-2">
-        {!editing && (
-          <Button type="button" variant="outline" onClick={() => router.back()}>
+        {onCancel && (
+          <Button type="button" variant="outline" onClick={onCancel}>
             Cancel
           </Button>
         )}
         <Button type="submit" disabled={saving}>
           {saving && <Loader2 className="animate-spin" />}
-          {editing ? "Save changes" : "Create project"}
+          {project ? "Save project" : "Create project"}
         </Button>
       </div>
     </form>
