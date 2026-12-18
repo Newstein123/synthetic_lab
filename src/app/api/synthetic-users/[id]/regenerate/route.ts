@@ -13,7 +13,7 @@ import { personaRegenerateInput } from "@/lib/validation";
  */
 export const POST = handler(async (req: Request, ctx: RouteContext<"/api/synthetic-users/[id]/regenerate">) => {
   const session = await requireApiSession();
-  aiRateLimit(session.userId);
+  await aiRateLimit(session.db);
   const { id } = await ctx.params;
   const { instruction } = personaRegenerateInput.parse(await readJson(req));
   const persona = await getPersona(session.db, id);

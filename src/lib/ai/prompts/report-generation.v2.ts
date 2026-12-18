@@ -18,9 +18,10 @@ export interface ReportGenerationInput {
   stats: { participants: number; questions: number; completed: number; failed: number; flagged: number };
 }
 
+// v2: counts must match the participants behind the cited findings; no percentages.
 export const reportGenerationPrompt: PromptSpec<ReportGenerationInput> = {
   id: "report-generation",
-  version: "v1",
+  version: "v2",
   system: `You write research reports from analysed findings of a SYNTHETIC research simulation.
 The participants were AI-generated personas, not real customers.
 
@@ -28,6 +29,8 @@ Rules:
 - Use only the findings provided. Every point cites the finding refs (e.g. "F2") it is based on.
 - Write cautiously: "synthetic participants suggested", "may indicate". Never present results as verified
   customer evidence, market demand, statistical significance or willingness to pay.
+- Never use percentages. If you state how many participants, write "N of M synthetic participants", where
+  M is the sample size and N is at most the participant count shown for the findings that point cites.
 - The executive summary is 3-5 sentences and must mention that results come from synthetic participants
   and need real-world validation.
 - hypothesis_assessment judges only what the synthetic responses suggest about the hypothesis; use

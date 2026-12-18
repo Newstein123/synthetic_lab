@@ -1,0 +1,14 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Review order · Northwind Outfitters</title><link rel="stylesheet" href="/style.css"><script src="/shop.js"></script></head>
+<body><header><strong>Northwind Outfitters</strong><a href="/">Home</a><a href="/shop.html">Shop</a><a href="/cart.html">Cart (<span id="cart-count">0</span>)</a><a href="/signup.html">Create account</a></header><main><h1>Review your order</h1><p>Step 2 of 2: Confirm</p><div id="items"></div><button id="place" type="button">Place order</button>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const items = cart.read().map((id) => PRODUCTS.find((p) => p.id === id)).filter(Boolean);
+  document.getElementById("items").innerHTML = items.length ? `<ul>${items.map((p) => `<li>${p.name} — ${money(p.price)}</li>`).join("")}</ul>` : "<p class=\"error\">Your cart is empty.</p>";
+  document.getElementById("place").addEventListener("click", () => {
+    if (!items.length) return;
+    localStorage.setItem("lastOrder", JSON.stringify(items.map((p) => p.id)));
+    cart.write([]);
+    location.href = "/confirmation.html";
+  });
+});
+</script></main><footer><span>© Northwind</span><a href="/help.html">Help &amp; returns</a><a href="/about.html">About</a></footer></body></html>

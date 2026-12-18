@@ -70,7 +70,7 @@ test("usability test: authorized site → browser worker → approval → eviden
   await expect(attempts.nth(2).getByText("Gave up", { exact: true })).toBeVisible();
   await attempts.nth(2).getByText(/Recorded steps/).click();
   await expect(attempts.nth(2).getByText(/· denied/)).toBeVisible();
-  await expect(attempts.nth(2).getByText("Denied by a human reviewer")).toBeVisible();
+  await expect(attempts.nth(2).getByText("Denied by a human reviewer", { exact: true })).toBeVisible();
   await expect(attempts.nth(2).getByRole("button", { name: /Screenshot of step 1/ })).toBeVisible();
   // The password typed during sign-up is never stored in clear text.
   await attempts.nth(1).getByText(/Recorded steps/).click();

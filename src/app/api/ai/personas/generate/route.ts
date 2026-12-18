@@ -11,7 +11,7 @@ import { personaGenerateInput } from "@/lib/validation";
 /** Returns drafts for review; nothing is saved until the researcher confirms. */
 export const POST = handler(async (req: Request) => {
   const session = await requireApiSession();
-  aiRateLimit(session.userId);
+  await aiRateLimit(session.db);
   const input = personaGenerateInput.parse(await readJson(req));
   const [project, existing] = await Promise.all([
     getProject(session.db, input.project_id),

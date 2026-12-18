@@ -1,15 +1,13 @@
 import "server-only";
-import { planNextAction, verifyTaskCompletion, type VerifierOutput } from "@/lib/ai/browser-agent";
 import { AiUnavailableError } from "@/lib/ai/gemini-client";
 import { config } from "@/lib/config";
 import type { ExperimentConfig, ResponseRow, RunRow } from "@/lib/db/types";
 import { personaProfile, type PersonaProfile } from "@/lib/domain";
 import { analyzeRun } from "@/lib/research/run-worker";
 import { adminClient } from "@/lib/supabase/admin";
-import { actionRecord, executeAction, isDestructive, validateAction, type PlannerOutput } from "./actions";
-import { captureScreenshot, observe } from "./observe";
 import { loadTestSession } from "./login-recorder";
 import { GuardedSession } from "./session";
+import { attemptTask, type TaskOutcome } from "./task-agent";
 import type { StorageState } from "./storage-state";
 
 /*
@@ -23,7 +21,6 @@ import type { StorageState } from "./storage-state";
 const SHOTS = "browser-shots";
 
 class StartPageBlockedError extends Error {}
-type TaskOutcome = "completed" | "failed" | "gave_up" | "step_limit" | "cancelled";
 
 export async function executeBrowserRun(run: RunRow, workerId: string) {
   const a = adminClient();
@@ -184,215 +181,84 @@ async function runTask(ctx: {
   task: { text: string; success_criteria: string };
   cancelled: () => Promise<boolean>;
 }): Promise<TaskOutcome> {
-  const { run, cfg, persona, session, item, identity, task } = ctx;
+  const { run, cfg, item } = ctx;
   const a = adminClient();
   const owner = run.owner_id;
-  const page = session.page;
-  const maxSteps = Math.min(cfg.target!.max_steps_per_task, config.limits.maxStepsPerTask);
-  const history: string[] = [];
-  const confusion: string[] = [];
-  const visited: string[] = [];
-  const recent: string[] = [];
-  let invalidStreak = 0;
-  let rejectedClaims = 0;
-  let model: string | null = null;
-  let promptVersion: string | null = null;
 
-  const saveStep = async (row: {
-    step_index: number;
-    action_type: string;
-    target_description?: string | null;
-    value?: string | null;
-    url_before: string;
-    url_after?: string | null;
-    outcome: string;
-    error?: string | null;
-    ai_thought?: string | null;
-    ai_confusion?: string | null;
-    screenshot_path: string | null;
-    duration_ms: number;
-  }) => {
-    const { data, error } = await a
-      .from("browser_steps")
-      .insert({ ...row, run_id: run.id, response_id: item.id, owner_id: owner })
-      .select("id")
-      .single();
-    if (error) throw new Error(error.message);
-    return data.id;
-  };
-
-  const finish = async (outcome: TaskOutcome, steps: number, finalThought: string, verifierNote: string | null) => {
-    const status = outcome === "cancelled" ? "failed" : "completed";
-    const path = [...new Set(visited)].slice(0, 8).join(" → ");
-    const narrative = [
-      `Outcome: ${outcome.replace("_", " ")} after ${steps} step${steps === 1 ? "" : "s"}${verifierNote ? ` (${verifierNote})` : ""}.`,
-      finalThought ? `Participant's final note: "${finalThought}"` : null,
-      confusion.length ? `Confusion noted: ${[...new Set(confusion)].join(" | ")}` : null,
-      path ? `Pages visited: ${path}` : null,
-    ]
-      .filter(Boolean)
-      .join("\n");
-    await a
-      .from("simulation_responses")
-      .update({
-        status,
-        task_outcome: outcome,
-        steps_taken: steps,
-        response: narrative,
-        reasoning: verifierNote ?? finalThought,
-        concerns: [...new Set(confusion)].slice(0, 5),
-        sentiment: outcome === "completed" ? (confusion.length ? "mixed" : "positive") : "negative",
-        self_reported_confidence: "medium",
-        missing_information: null,
-        model,
-        prompt_version: promptVersion,
-        pending_approval: null,
-        completed_at: new Date().toISOString(),
-        error: outcome === "cancelled" ? "The run was cancelled." : null,
-      })
-      .eq("id", item.id);
-    return outcome;
-  };
-
-  for (let step = 0; step < maxSteps; step++) {
-    if (await ctx.cancelled()) return finish("cancelled", step, "", null);
-
-    // 1. Observe and capture evidence.
-    const obs = await observe(page);
-    visited.push(new URL(obs.url).pathname);
-    const shot = await captureScreenshot(page);
-    const shotPath = `${owner}/${run.id}/${crypto.randomUUID()}.jpg`;
-    const upload = await a.storage.from(SHOTS).upload(shotPath, shot, { contentType: "image/jpeg" });
-    const screenshot_path = upload.error ? null : shotPath;
-    await a.from("simulation_responses").update({ steps_taken: step + 1, live_screenshot_path: screenshot_path }).eq("id", item.id);
-
-    // 2. Plan.
-    const started = Date.now();
-    let plan: PlannerOutput;
-    try {
-      const result = await planNextAction(
-        { persona, objective: cfg.experiment.objective, task, identity, step: step + 1, maxSteps, history: history.slice(-10), observation: obs },
-        shot,
-      );
-      plan = result.data;
-      model = result.model;
-      promptVersion = result.promptVersion;
-    } catch (err) {
-      if (err instanceof AiUnavailableError) throw err;
-      await saveStep({ step_index: step, action_type: "error", url_before: obs.url, url_after: obs.url, outcome: "error", error: "The AI planner failed to respond.", screenshot_path, duration_ms: Date.now() - started });
-      history.push(`#${step + 1} (planner error)`);
-      if (++invalidStreak >= 3) return finish("failed", step + 1, "", "the AI planner failed repeatedly");
-      continue;
-    }
-    if (plan.confusion) confusion.push(plan.confusion);
-
-    // 3. Validate against the current page and the network policy.
-    const validation = await validateAction(plan, obs, cfg.target!.allowed_domains);
-    if (!validation.ok) {
-      await saveStep({
-        step_index: step,
-        action_type: plan.action === "screenshot" ? "wait" : plan.action,
-        target_description: plan.element_id,
-        value: plan.action === "fill" ? null : plan.value,
-        url_before: obs.url,
-        url_after: obs.url,
-        outcome: validation.blocked ? "blocked" : "rejected",
-        error: validation.error,
-        ai_thought: plan.thought,
-        ai_confusion: plan.confusion,
-        screenshot_path,
-        duration_ms: Date.now() - started,
-      });
-      history.push(`#${step + 1} ${plan.action} ${plan.element_id ?? plan.value ?? ""} → REJECTED: ${validation.error}`);
-      if (++invalidStreak >= 3) return finish("failed", step + 1, plan.thought, "the planner produced invalid actions repeatedly");
-      continue;
-    }
-    invalidStreak = 0;
-    const action = validation.action;
-    const rec = actionRecord(action);
-    const base = {
-      step_index: step,
-      action_type: rec.action_type === "screenshot" ? "wait" : rec.action_type,
-      target_description: rec.target_description,
-      value: rec.value,
-      url_before: obs.url,
-      ai_thought: plan.thought,
-      ai_confusion: plan.confusion,
-      screenshot_path,
-    };
-
-    // 4. Finish: success claims are verified independently.
-    if (action.type === "finish") {
-      if (action.status === "failed") {
-        await saveStep({ ...base, url_after: obs.url, outcome: "success", duration_ms: Date.now() - started });
-        return finish("gave_up", step + 1, plan.thought, null);
-      }
-      const verdict = await verifyTaskCompletion({ task, claim: plan.thought, observation: obs }, shot).then(
-        (r) => r.data,
-        (): VerifierOutput => ({ completed: false, evidence: "The verifier failed to respond.", confidence: "low" }),
-      );
-      if (verdict.completed) {
-        await saveStep({ ...base, url_after: obs.url, outcome: "success", duration_ms: Date.now() - started });
-        return finish("completed", step + 1, plan.thought, `verified: ${verdict.evidence}`);
-      }
-      await saveStep({ ...base, url_after: obs.url, outcome: "rejected", error: `Completion not verified: ${verdict.evidence}`, duration_ms: Date.now() - started });
-      history.push(`#${step + 1} finish(completed) → REJECTED by verifier: ${verdict.evidence}`);
-      if (++rejectedClaims >= 2) return finish("failed", step + 1, plan.thought, `completion could not be verified: ${verdict.evidence}`);
-      continue;
-    }
-
-    // 5. Human approval for potentially destructive actions.
-    const risk = isDestructive(action);
-    let pendingId: string | null = null;
-    if (risk) {
-      pendingId = await saveStep({ ...base, url_after: null, outcome: "awaiting_approval", duration_ms: 0 });
-      await a
-        .from("simulation_responses")
-        .update({ pending_approval: { step_id: pendingId, description: risk, requested_at: new Date().toISOString() }, approval_decision: null })
-        .eq("id", item.id);
-      const decision = await waitForDecision(item.id, ctx.cancelled);
-      await a.from("simulation_responses").update({ pending_approval: null, approval_decision: null }).eq("id", item.id);
-      if (decision !== "approved") {
-        await a
+  const attempt = await attemptTask(
+    {
+      session: ctx.session,
+      persona: ctx.persona,
+      objective: cfg.experiment.objective,
+      task: ctx.task,
+      identity: ctx.identity,
+      maxSteps: Math.min(cfg.target!.max_steps_per_task, config.limits.maxStepsPerTask),
+      allowedDomains: cfg.target!.allowed_domains,
+    },
+    {
+      cancelled: ctx.cancelled,
+      saveScreenshot: async (step, shot) => {
+        const shotPath = `${owner}/${run.id}/${crypto.randomUUID()}.jpg`;
+        const upload = await a.storage.from(SHOTS).upload(shotPath, shot, { contentType: "image/jpeg" });
+        const screenshot_path = upload.error ? null : shotPath;
+        await a.from("simulation_responses").update({ steps_taken: step + 1, live_screenshot_path: screenshot_path }).eq("id", item.id);
+        return screenshot_path;
+      },
+      saveStep: async (row) => {
+        const { data, error } = await a
           .from("browser_steps")
-          .update({ outcome: "denied", error: decision === "timeout" ? "No reviewer decision in time; treated as denied" : "Denied by a human reviewer", url_after: obs.url })
-          .eq("id", pendingId);
-        history.push(`#${step + 1} ${rec.action_type} ${rec.target_description ?? ""} → DENIED by a human reviewer; choose another way`);
-        if (decision === "cancelled") return finish("cancelled", step + 1, "", null);
-        continue;
-      }
-    }
+          .insert({ ...row, run_id: run.id, response_id: item.id, owner_id: owner })
+          .select("id")
+          .single();
+        if (error) throw new Error(error.message);
+        return data.id;
+      },
+      updateStep: async (id, patch) => {
+        await a.from("browser_steps").update(patch).eq("id", id);
+      },
+      requestApproval: async (stepId, description) => {
+        await a
+          .from("simulation_responses")
+          .update({ pending_approval: { step_id: stepId, description, requested_at: new Date().toISOString() }, approval_decision: null })
+          .eq("id", item.id);
+        const decision = await waitForDecision(item.id, ctx.cancelled);
+        await a.from("simulation_responses").update({ pending_approval: null, approval_decision: null }).eq("id", item.id);
+        return decision;
+      },
+    },
+  );
 
-    // 6. Execute and let the page settle.
-    let outcome = "success";
-    let error: string | null = null;
-    try {
-      await executeAction(page, action);
-      const mayNavigate = action.type === "click" && ["link", "button"].includes(action.element.role);
-      await session.settle(mayNavigate ? { expectNavigationFrom: obs.url } : {});
-    } catch (err) {
-      outcome = "error";
-      error = err instanceof Error ? err.message.split("\n")[0].slice(0, 300) : "Action failed";
-    }
-    const urlAfter = page.url();
-    const lastEvent = session.events.at(-1);
-    if (lastEvent && (lastEvent.kind === "blocked_navigation" || lastEvent.kind === "blocked_redirect") && Date.parse(lastEvent.at) >= started) {
-      outcome = "blocked";
-      error = lastEvent.detail;
-    }
-    const final = { url_after: urlAfter, outcome, error, duration_ms: Date.now() - started };
-    if (pendingId) await a.from("browser_steps").update(final).eq("id", pendingId);
-    else await saveStep({ ...base, ...final });
-
-    const signature = `${rec.action_type}|${rec.target_description}|${rec.value}|${obs.url}`;
-    recent.push(signature);
-    let line = `#${step + 1} ${[rec.action_type, rec.target_description, rec.value ? `"${rec.value}"` : null].filter(Boolean).join(" ")} → ${outcome}${error ? `: ${error}` : ""}${urlAfter !== obs.url ? ` (now at ${urlAfter})` : ""}`;
-    if (recent.length >= 3 && recent.slice(-3).every((s) => s === signature) && urlAfter === obs.url) {
-      line += " — NOTE: this exact action was repeated 3 times without the page changing";
-    }
-    history.push(line);
-  }
-  return finish("step_limit", maxSteps, "", `step limit of ${maxSteps} reached`);
+  const { outcome, steps, finalThought, verifierNote, confusion } = attempt;
+  const status = outcome === "cancelled" ? "failed" : "completed";
+  const path = [...new Set(attempt.visited)].slice(0, 8).join(" → ");
+  const narrative = [
+    `Outcome: ${outcome.replace("_", " ")} after ${steps} step${steps === 1 ? "" : "s"}${verifierNote ? ` (${verifierNote})` : ""}.`,
+    finalThought ? `Participant's final note: "${finalThought}"` : null,
+    confusion.length ? `Confusion noted: ${confusion.join(" | ")}` : null,
+    path ? `Pages visited: ${path}` : null,
+  ]
+    .filter(Boolean)
+    .join("\n");
+  await a
+    .from("simulation_responses")
+    .update({
+      status,
+      task_outcome: outcome,
+      steps_taken: steps,
+      response: narrative,
+      reasoning: verifierNote ?? finalThought,
+      concerns: confusion.slice(0, 5),
+      sentiment: outcome === "completed" ? (confusion.length ? "mixed" : "positive") : "negative",
+      self_reported_confidence: "medium",
+      missing_information: null,
+      model: attempt.model,
+      prompt_version: attempt.promptVersion,
+      pending_approval: null,
+      completed_at: new Date().toISOString(),
+      error: outcome === "cancelled" ? "The run was cancelled." : null,
+    })
+    .eq("id", item.id);
+  return outcome;
 }
 
 /** Polls for a reviewer's decision on a pending approval. */

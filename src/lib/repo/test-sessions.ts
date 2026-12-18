@@ -1,6 +1,7 @@
 import "server-only";
 import type { Session } from "@/lib/auth";
 import { filterToDomains, storageState } from "@/lib/browser/storage-state";
+import { config } from "@/lib/config";
 import { maybe, must } from "@/lib/db/util";
 import { ConflictError, InputError } from "@/lib/errors";
 import { adminClient } from "@/lib/supabase/admin";
@@ -40,6 +41,9 @@ async function assertReady(db: Db, projectId: string) {
 
 /** Asks a browser worker with a screen to open a window where the user signs in by hand. */
 export async function requestRecording({ db }: Session, projectId: string) {
+  if (!config.loginRecording) {
+    throw new InputError("Recording a login isn't available on this server (no worker with a screen). Upload a session file instead.");
+  }
   await assertReady(db, projectId);
   await db.from("test_sessions").delete().eq("project_id", projectId);
   return must(

@@ -27,6 +27,8 @@ export function TestSessionPanel({ projectId, initial }: { projectId: string; in
   const router = useRouter();
   const [session, setSession] = useState(initial ?? null);
   const [busy, setBusy] = useState(false);
+  // Whether this server can open a login window (off in production); null until known.
+  const [canRecord, setCanRecord] = useState<boolean | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const status = session?.status ?? "none";
   const expired = Boolean(session?.expired);
@@ -41,11 +43,13 @@ export function TestSessionPanel({ projectId, initial }: { projectId: string; in
     }
   }, [projectId, router]);
 
-  // Embedded without server-provided state (experiment builder): load the current state once.
+  // Loads whether recording is available and, when embedded without server-provided state
+  // (experiment builder), the current login.
   useEffect(() => {
-    if (initial !== undefined) return;
-    api<{ session: TestSessionInfo | null }>(`/api/projects/${projectId}/test-session`)
-      .then(({ session: next }) => {
+    api<{ session: TestSessionInfo | null; recording: boolean }>(`/api/projects/${projectId}/test-session`)
+      .then(({ session: next, recording }) => {
+        setCanRecord(recording);
+        if (initial !== undefined) return;
         setSession(next);
         // The page was rendered before this login was saved: refresh so the form sees it.
         if (next?.status === "active" && !next.expired) router.refresh();
@@ -123,9 +127,11 @@ export function TestSessionPanel({ projectId, initial }: { projectId: string; in
             </p>
           )}
           <div className="flex flex-wrap gap-2">
-            <Button type="button" size="sm" variant="outline" onClick={() => record("start")} disabled={busy}>
-              Record again
-            </Button>
+            {canRecord && (
+              <Button type="button" size="sm" variant="outline" onClick={() => record("start")} disabled={busy}>
+                Record again
+              </Button>
+            )}
             <Button type="button" size="sm" variant="ghost" onClick={revoke} disabled={busy}>
               Delete
             </Button>
@@ -160,11 +166,13 @@ export function TestSessionPanel({ projectId, initial }: { projectId: string; in
             customer&apos;s. Only the session cookies for this website are kept, encrypted. Passwords are never seen.
           </p>
           <div className="flex flex-wrap gap-2">
-            <Button type="button" size="sm" variant="outline" onClick={() => record("start")} disabled={busy}>
-              {busy ? <Loader2 className="animate-spin" /> : <KeyRound />} Record test login
-            </Button>
-            <Button type="button" size="sm" variant="ghost" onClick={() => fileRef.current?.click()} disabled={busy}>
-              <Upload /> Upload session file
+            {canRecord && (
+              <Button type="button" size="sm" variant="outline" onClick={() => record("start")} disabled={busy}>
+                {busy ? <Loader2 className="animate-spin" /> : <KeyRound />} Record test login
+              </Button>
+            )}
+            <Button type="button" size="sm" variant={canRecord === false ? "outline" : "ghost"} onClick={() => fileRef.current?.click()} disabled={busy}>
+              {busy && canRecord === false ? <Loader2 className="animate-spin" /> : <Upload />} Upload session file
             </Button>
             <input
               ref={fileRef}

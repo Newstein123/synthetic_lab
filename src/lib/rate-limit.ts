@@ -1,25 +1,21 @@
 import "server-only";
 import { LimitError } from "@/lib/errors";
+import type { Db } from "@/lib/supabase/server";
 
-// Fixed-window limiter kept in process memory. Good enough for a single
-// instance; use a shared store (Redis, Upstash) when running several.
-const g = globalThis as { __syntheticLabRate?: Map<string, { count: number; reset: number }> };
-const buckets = (g.__syntheticLabRate ??= new Map());
-
-export function rateLimit(key: string, max: number, windowMs: number) {
-  const now = Date.now();
-  const bucket = buckets.get(key);
-  if (!bucket || bucket.reset <= now) {
-    buckets.set(key, { count: 1, reset: now + windowMs });
-    return;
+/**
+ * Fixed-window limiter for the signed-in user, counted in Postgres (hit_rate_limit) so it holds
+ * across every app instance.
+ */
+export async function rateLimit(db: Db, bucket: string, max: number, windowMs: number) {
+  const { data, error } = await db.rpc("hit_rate_limit", { bucket, max_hits: max, window_seconds: Math.ceil(windowMs / 1000) });
+  if (error) throw new Error(`Rate limit check failed: ${error.message}`);
+  const result = data?.[0];
+  if (result && !result.allowed) {
+    throw new LimitError(`Too many requests. Try again in ${result.retry_after_seconds} seconds.`);
   }
-  if (bucket.count >= max) {
-    throw new LimitError(`Too many requests. Try again in ${Math.ceil((bucket.reset - now) / 1000)} seconds.`);
-  }
-  bucket.count++;
 }
 
 /** AI generation endpoints: 20 calls per user per minute. */
-export function aiRateLimit(userId: string) {
-  rateLimit(`ai:${userId}`, 20, 60_000);
+export function aiRateLimit(db: Db) {
+  return rateLimit(db, "ai", 20, 60_000);
 }

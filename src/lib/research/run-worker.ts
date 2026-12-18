@@ -1,6 +1,6 @@
 import "server-only";
 import { AiResponseError, AiUnavailableError, type InlineImage } from "@/lib/ai/gemini-client";
-import { analyzeResponses } from "@/lib/ai/research-analyzer";
+import { analyzeResponses, auditFindings } from "@/lib/ai/research-analyzer";
 import { generateReport } from "@/lib/ai/report-generator";
 import { checkResponse, evaluatePersonaAnswers } from "@/lib/ai/response-validator";
 import { simulateResponse } from "@/lib/ai/simulation-engine";
@@ -363,7 +363,7 @@ export async function analyzeRun(run: RunRow) {
   let analysisError: string | null = null;
   try {
     const refToId = new Map(completed.map((r, i) => [`R${i + 1}`, r.id]));
-    const result = await analyzeResponses({
+    const analysisInput: Parameters<typeof analyzeResponses>[0] = {
       config: cfg,
       personas: [...profiles].map(([id, p]) => ({ name: names.get(id) ?? p.name, summary: personaSummary(p) })),
       responses: completed.map((r, i) => ({
@@ -378,8 +378,12 @@ export async function analyzeRun(run: RunRow) {
         stimulus_refs: r.stimulus_refs,
       })),
       stimuli: stimuli.refs,
-    });
-    for (const f of result.data.findings) {
+    };
+    const result = await analyzeResponses(analysisInput);
+    if (result.repaired) console.warn("[run-worker] ungrounded findings removed after retries:", result.repaired.slice(0, 200));
+    const audit = await auditFindings(result.data, analysisInput);
+    if (audit.revised || audit.removed) console.info(`[run-worker] finding audit: ${audit.revised} revised, ${audit.removed} removed`);
+    for (const f of audit.findings) {
       const evidence = [...new Set(f.evidence.map((ref) => refToId.get(ref)!).filter(Boolean))];
       if (!evidence.length) continue; // never keep a finding without evidence
       findings.push({
@@ -451,7 +455,7 @@ export async function analyzeRun(run: RunRow) {
   });
 }
 
-function personaSummary(p: PersonaProfile) {
+export function personaSummary(p: PersonaProfile) {
   return `${p.occupation}; ${p.experience_level}, ${p.technical_knowledge} technical knowledge, ${p.budget_sensitivity} budget sensitivity; motivated by ${p.motivations.slice(0, 2).join(", ")}; pain points: ${p.pain_points.slice(0, 2).join(", ")}`;
 }
 
@@ -484,6 +488,7 @@ async function buildReport(
   });
   const ids = (list: string[]) => list.map((r) => refToId.get(r)!).filter(Boolean);
   const points = (list: { text: string; findings: string[] }[]) => list.map((p) => ({ text: p.text, finding_ids: ids(p.findings) }));
+  if (result.repaired) console.warn("[run-worker] overclaiming report statements removed after retries:", result.repaired.slice(0, 200));
   const out = result.data;
 
   const sections: ReportSections = {

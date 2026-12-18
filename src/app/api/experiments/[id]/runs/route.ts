@@ -10,7 +10,7 @@ export const maxDuration = 800;
 /** Starts a simulation run. Returns immediately; the worker continues in the background. */
 export const POST = handler(async (_req: Request, ctx: RouteContext<"/api/experiments/[id]/runs">) => {
   const session = await requireApiSession();
-  rateLimit(`run:${session.userId}`, 10, 60_000);
+  await rateLimit(session.db, "run", 10, 60_000);
   const run = await createRun(session, (await ctx.params).id);
   // Usability (browser) runs are picked up by the browser worker process.
   if (run.runner === "server") after(() => processRun(run.id));

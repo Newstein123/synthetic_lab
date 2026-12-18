@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { evidenceProblem } from "@/lib/ai/research-analyzer";
+import { evidenceProblem, keepGroundedFindings, quoteAppears } from "@/lib/ai/research-analyzer";
 import { reportRefProblem, type ReportOutput } from "@/lib/ai/report-generator";
 import { checkResponse } from "@/lib/ai/response-validator";
 import type { ExperimentConfig } from "@/lib/db/types";
@@ -158,7 +158,8 @@ describe("evidence checks", () => {
     ],
     stimuli: [],
   };
-  const finding = { type: "theme" as const, title: "T", observation: "o", interpretation: "i", recommendation: "r", importance: "low" as const, evidence: ["R1"] };
+  const finding = { type: "theme" as const, title: "T", observation: "o", interpretation: "i", recommendation: "r", importance: "low" as const, evidence: ["R1"], quotes: [{ ref: "R1", quote: "x" }] };
+  const both = [{ ref: "R1", quote: "x" }, { ref: "R2", quote: "y" }];
 
   it("rejects findings that cite responses that do not exist", () => {
     expect(evidenceProblem({ findings: [{ ...finding, evidence: ["R9"] }] }, input)).toMatch(/unknown refs R9/);
@@ -166,7 +167,7 @@ describe("evidence checks", () => {
 
   it("requires contradictions to cite two different participants", () => {
     expect(evidenceProblem({ findings: [{ ...finding, type: "contradiction", evidence: ["R1"] }] }, input)).toMatch(/two different/);
-    expect(evidenceProblem({ findings: [{ ...finding, type: "contradiction", evidence: ["R1", "R2"] }] }, input)).toBeNull();
+    expect(evidenceProblem({ findings: [{ ...finding, type: "contradiction", evidence: ["R1", "R2"], quotes: both }] }, input)).toBeNull();
   });
 
   it("rejects report points that cite unknown findings", () => {
@@ -184,6 +185,55 @@ describe("evidence checks", () => {
     } as ReportOutput;
     expect(reportRefProblem(report, new Set(["F1"]))).toMatch(/F7/);
     expect(reportRefProblem(report, new Set(["F1", "F7"]))).toBeNull();
+  });
+
+  // Found by the reliability evaluation: findings named or counted participants they did not cite.
+  it("rejects observations that name participants whose responses are not cited", () => {
+    const named = { ...input, responses: input.responses.map((r, i) => ({ ...r, persona: ["Ploy", "Nok"][i] })) };
+    expect(evidenceProblem({ findings: [{ ...finding, observation: "Ploy and Nok worried about price.", evidence: ["R1"] }] }, named)).toMatch(/names Nok/);
+    expect(evidenceProblem({ findings: [{ ...finding, observation: "Ploy and Nok worried about price.", evidence: ["R1", "R2"] }] }, named)).toMatch(/without quoting them/);
+    expect(evidenceProblem({ findings: [{ ...finding, observation: "Ploy and Nok worried about price.", evidence: ["R1", "R2"], quotes: both }] }, named)).toBeNull();
+  });
+
+  it("requires quotes to appear verbatim in the cited responses", () => {
+    const long = { ...input, responses: [{ ...input.responses[0], response: "Honestly, \u201cUS$149\u201d a month is more than my rent." }] };
+    const f = { ...finding, quotes: [{ ref: "R1", quote: "\"US$149\" a month is more than my rent" }] };
+    expect(evidenceProblem({ findings: [f] }, long)).toBeNull();
+    expect(evidenceProblem({ findings: [{ ...f, quotes: [{ ref: "R1", quote: "Honestly... more than my rent" }] }] }, long)).toBeNull();
+    expect(evidenceProblem({ findings: [{ ...f, quotes: [{ ref: "R1", quote: "the price is fair" }] }] }, long)).toMatch(/does not appear verbatim/);
+    expect(quoteAppears("MORE THAN   my rent.", "more than my rent")).toBe(true);
+  });
+
+  it("keeps only grounded findings when the model cannot fix them", () => {
+    const bad = { ...finding, title: "Bad", quotes: [{ ref: "R1", quote: "invented words" }] };
+    expect(keepGroundedFindings({ findings: [finding, bad] }, input)?.findings.map((f) => f.title)).toEqual(["T"]);
+    expect(keepGroundedFindings({ findings: [bad] }, input)).toBeNull();
+  });
+
+  it("rejects counts larger than the cited participants, and percentages", () => {
+    expect(evidenceProblem({ findings: [{ ...finding, observation: "2 of 2 participants liked it.", evidence: ["R1"] }] }, input)).toMatch(/only 1 participant/);
+    expect(evidenceProblem({ findings: [{ ...finding, observation: "Both participants liked it.", evidence: ["R1", "R2"] }] }, input)).toBeNull();
+    expect(evidenceProblem({ findings: [{ ...finding, observation: "50% of participants liked it.", evidence: ["R1"] }] }, input)).toMatch(/percentages/);
+    expect(evidenceProblem({ findings: [{ ...finding, observation: "The idea was universally rejected.", evidence: ["R1"] }] }, input)).toMatch(/universally/);
+  });
+
+  it("rejects report counts above the participants behind the cited findings", () => {
+    const report = {
+      executive_summary: "Synthetic participants suggested the concept is unclear and needs validation with real customers.",
+      hypothesis_assessment: { status: "mixed", explanation: "Mixed signals from synthetic participants." },
+      key_findings: [{ text: "3 of 4 synthetic participants found the price too high.", findings: ["F1"] }],
+      needs_and_pain_points: [],
+      concept_evaluation: [],
+      pricing_positioning: [],
+      contradictions_and_risks: [],
+      opportunities: [],
+      recommended_actions: [],
+      validation_plan: [],
+    } as ReportOutput;
+    expect(reportRefProblem(report, new Set(["F1"]), new Map([["F1", 2]]), 4)).toMatch(/only 2 participant/);
+    expect(reportRefProblem(report, new Set(["F1"]), new Map([["F1", 3]]), 4)).toBeNull();
+    const pct = { ...report, executive_summary: "75% of participants disliked the price; synthetic results need real validation." };
+    expect(reportRefProblem(pct, new Set(["F1"]), new Map([["F1", 3]]), 4)).toMatch(/percentages/);
   });
 });
 

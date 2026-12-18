@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { parseStructured, toGeminiSchema } from "@/lib/ai/gemini-client";
+import { isTransient, parseStructured, toGeminiSchema } from "@/lib/ai/gemini-client";
 import { aiPersonaList } from "@/lib/ai/persona-generator";
 import { analysisOutput } from "@/lib/ai/research-analyzer";
 import { reportOutput } from "@/lib/ai/report-generator";
@@ -84,5 +84,19 @@ describe("parseStructured", () => {
       simulationOutput,
     );
     expect(r.ok).toBe(false);
+  });
+});
+
+describe("isTransient", () => {
+  const named = (name: string, message = "") => Object.assign(new Error(message), { name });
+  it("retries network failures, timeouts, rate limits and server errors", () => {
+    expect(isTransient(new TypeError("fetch failed"))).toBe(true);
+    expect(isTransient(named("TimeoutError"))).toBe(true);
+    expect(isTransient(new Error("got status: 429 RESOURCE_EXHAUSTED"))).toBe(true);
+    expect(isTransient(new Error("503 The model is overloaded"))).toBe(true);
+  });
+  it("does not retry bad requests", () => {
+    expect(isTransient(new Error("400 INVALID_ARGUMENT: too many states"))).toBe(false);
+    expect(isTransient("nope")).toBe(false);
   });
 });

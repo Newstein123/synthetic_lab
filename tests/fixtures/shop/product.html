@@ -1,0 +1,12 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Product · Northwind Outfitters</title><link rel="stylesheet" href="/style.css"><script src="/shop.js"></script></head>
+<body><header><strong>Northwind Outfitters</strong><a href="/">Home</a><a href="/shop.html">Shop</a><a href="/cart.html">Cart (<span id="cart-count">0</span>)</a><a href="/signup.html">Create account</a></header><main><div id="product"></div>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const p = PRODUCTS.find((x) => x.id === new URLSearchParams(location.search).get("id"));
+  const el = document.getElementById("product");
+  if (!p) { el.innerHTML = "<h1>Product not found</h1><p><a href=\"/shop.html\">Back to all products</a></p>"; return; }
+  document.title = p.name + " · Northwind Outfitters";
+  el.innerHTML = `<h1>${p.name}</h1><p class="price">${money(p.price)}</p><p>${p.desc}</p><button id="add">Add to cart</button><p id="added" class="success" hidden>Added to your cart.</p>`;
+  document.getElementById("add").addEventListener("click", () => { cart.add(p.id); document.getElementById("added").hidden = false; });
+});
+</script></main><footer><span>© Northwind</span><a href="/help.html">Help &amp; returns</a><a href="/about.html">About</a></footer></body></html>

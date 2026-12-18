@@ -1,0 +1,17 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Shop · Northwind Outfitters</title><link rel="stylesheet" href="/style.css"><script src="/shop.js"></script></head>
+<body><header><strong>Northwind Outfitters</strong><a href="/">Home</a><a href="/shop.html">Shop</a><a href="/cart.html">Cart (<span id="cart-count">0</span>)</a><a href="/signup.html">Create account</a></header><main><h1>All products</h1>
+<label for="sort">Sort by</label>
+<select id="sort"><option value="featured">Featured</option><option value="price-asc">Price: low to high</option><option value="price-desc">Price: high to low</option></select>
+<div id="list" class="grid" style="margin-top:16px"></div>
+<script>
+function render(order) {
+  const items = [...PRODUCTS];
+  if (order === "price-asc") items.sort((a, b) => a.price - b.price);
+  if (order === "price-desc") items.sort((a, b) => b.price - a.price);
+  document.getElementById("list").innerHTML = items.map((p) => `<div class="card"><a href="/product.html?id=${p.id}">${p.name}</a><p class="price">${money(p.price)}</p><p>${p.category}</p></div>`).join("");
+}
+document.addEventListener("DOMContentLoaded", () => {
+  render("featured");
+  document.getElementById("sort").addEventListener("change", (e) => render(e.target.value));
+});
+</script></main><footer><span>© Northwind</span><a href="/help.html">Help &amp; returns</a><a href="/about.html">About</a></footer></body></html>

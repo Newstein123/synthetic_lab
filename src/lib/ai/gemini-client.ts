@@ -94,6 +94,13 @@ export interface StructuredRequest<S extends z.ZodType, I> {
   signal?: AbortSignal;
   /** Extra semantic validation; return an error message to trigger a corrective retry. */
   check?: (value: z.infer<S>) => string | null;
+  /** Model calls before giving up (first try + corrective retries). Default 2. */
+  attempts?: number;
+  /**
+   * Last resort when every attempt is schema-valid but fails `check`: return the value with
+   * the offending parts removed (it must then pass `check`), or null to fail.
+   */
+  repair?: (value: z.infer<S>) => z.infer<S> | null;
   /** Images sent after the text, in order (e.g. experiment screenshots referenced as S1, S2…). */
   images?: InlineImage[];
   /**
@@ -111,6 +118,8 @@ export interface InlineImage {
 
 export interface StructuredResult<T> {
   data: T;
+  /** Set when parts of the output were removed by `repair` because they failed the semantic check. */
+  repaired?: string;
   /** Parsed JSON exactly as the model returned it, before zod defaults/transforms. */
   raw: unknown;
   model: string;
@@ -123,7 +132,7 @@ export function parseStructured<S extends z.ZodType>(
   text: string,
   schema: S,
   check?: (value: z.infer<S>) => string | null,
-): { ok: true; data: z.infer<S>; raw: unknown } | { ok: false; error: string; raw: unknown } {
+): { ok: true; data: z.infer<S>; raw: unknown } | { ok: false; error: string; raw: unknown; data?: z.infer<S> } {
   let raw: unknown;
   try {
     raw = JSON.parse(text);
@@ -139,14 +148,43 @@ export function parseStructured<S extends z.ZodType>(
     return { ok: false, error, raw };
   }
   const semantic = check?.(result.data);
-  if (semantic) return { ok: false, error: semantic, raw };
+  if (semantic) return { ok: false, error: semantic, raw, data: result.data };
   return { ok: true, data: result.data, raw };
+}
+
+/** Network failures, timeouts, rate limits and server errors are worth retrying; bad requests are not. */
+export function isTransient(err: unknown) {
+  if (!(err instanceof Error)) return false;
+  if (err.name === "TimeoutError" || err.name === "AbortError") return true;
+  return /fetch failed|ECONNRESET|ETIMEDOUT|EAI_AGAIN|socket hang up|network|\b(429|500|502|503|504)\b|RESOURCE_EXHAUSTED|UNAVAILABLE|overloaded|deadline/i.test(err.message);
+}
+
+const TRANSIENT_RETRIES = 2;
+
+/** One model call with its own timeout, retried with backoff on transient failures (never after the caller aborts). */
+async function callWithRetry(call: (signal: AbortSignal) => Promise<GenerateContentResponse>, timeoutMs: number, outer?: AbortSignal): Promise<GenerateContentResponse> {
+  for (let attempt = 0; ; attempt++) {
+    const timeout = AbortSignal.timeout(timeoutMs);
+    const signal = outer ? AbortSignal.any([outer, timeout]) : timeout;
+    try {
+      return await call(signal);
+    } catch (err) {
+      if (outer?.aborted) throw err;
+      if (attempt < TRANSIENT_RETRIES && isTransient(err)) {
+        await new Promise((r) => setTimeout(r, 1500 * 2 ** attempt));
+        continue;
+      }
+      if (err instanceof Error && (err.name === "AbortError" || err.name === "TimeoutError")) throw err;
+      throw new AiServiceError(err instanceof Error ? err.message : "Unknown Gemini error");
+    }
+  }
 }
 
 /**
  * Calls the configured model with a JSON response schema derived from `schema`,
- * validates the result with the same zod schema, and retries once with the
- * validation error fed back. Never returns unvalidated output.
+ * validates the result with the same zod schema, and retries with the validation
+ * error fed back. Never returns unvalidated output; output that fails the semantic
+ * check is only returned after `repair` has removed the offending parts.
  */
 export async function generateStructured<S extends z.ZodType, I>(
   req: StructuredRequest<S, I>,
@@ -169,34 +207,37 @@ export async function generateStructured<S extends z.ZodType, I>(
   const content = req.prompt.render(req.input);
 
   let feedback: string | null = null;
-  for (let attempt = 0; attempt < 2; attempt++) {
+  let lastValid: z.infer<S> | undefined;
+  for (let attempt = 0; attempt < (req.attempts ?? 2); attempt++) {
     const text = feedback
       ? `${content}\n\nYour previous response was rejected: ${feedback}\nReturn corrected JSON only.`
       : content;
-    const timeout = AbortSignal.timeout(req.timeoutMs ?? config.limits.aiCallTimeoutMs);
-    const abortSignal = req.signal ? AbortSignal.any([req.signal, timeout]) : timeout;
-
     const images = (req.images ?? []).map((img) => ({ inlineData: { mimeType: img.mimeType, data: img.data } }));
-    const response: GenerateContentResponse = await ai.models
-      .generateContent({
-        model,
-        contents: [{ role: "user", parts: [{ text }, ...images] }],
-        config: {
-          systemInstruction: req.prompt.system,
-          responseMimeType: "application/json",
-          responseJsonSchema,
-          temperature: req.temperature ?? 0.4,
-          abortSignal,
-        },
-      })
-      .catch((err: unknown) => {
-        if (err instanceof Error && (err.name === "AbortError" || err.name === "TimeoutError")) throw err;
-        throw new AiServiceError(err instanceof Error ? err.message : "Unknown Gemini error");
-      });
+    const response = await callWithRetry(
+      (abortSignal) =>
+        ai.models.generateContent({
+          model,
+          contents: [{ role: "user", parts: [{ text }, ...images] }],
+          config: {
+            systemInstruction: req.prompt.system,
+            responseMimeType: "application/json",
+            responseJsonSchema,
+            temperature: req.temperature ?? 0.4,
+            abortSignal,
+          },
+        }),
+      req.timeoutMs ?? config.limits.aiCallTimeoutMs,
+      req.signal,
+    );
 
     const parsed = parseStructured(response.text ?? "", req.schema, req.check);
     if (parsed.ok) return { data: parsed.data, raw: parsed.raw, model, provider, promptVersion };
     feedback = parsed.error;
+    if (parsed.data !== undefined) lastValid = parsed.data;
+  }
+  if (req.repair && lastValid !== undefined) {
+    const repaired = req.repair(lastValid);
+    if (repaired && !req.check?.(repaired)) return { data: repaired, raw: lastValid, model, provider, promptVersion, repaired: feedback ?? "semantic check failed" };
   }
   throw new AiResponseError(`The model returned an invalid response for ${req.prompt.id}: ${feedback}`);
 }

@@ -4,6 +4,7 @@ import { AlertTriangle, ArrowRight, ChevronDown, FlaskConical } from "lucide-rea
 import { FindingTypeBadge, ImportanceBadge, LayerTag, SyntheticBadge } from "@/components/badges";
 import { DemoBanner, ProviderBadge } from "@/components/demo";
 import { PrintButton } from "@/components/print-button";
+import { AddDecisionButton } from "@/components/reports/add-decision-button";
 import { SENTIMENT_COLORS } from "@/components/reports/chart-colors";
 import { SentimentChart, SingleBarChart, type SentimentRow } from "@/components/reports/report-charts";
 import { ReportTabs, type ReportTab } from "@/components/reports/report-tabs";
@@ -13,7 +14,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { requireSession } from "@/lib/auth";
 import type { ExperimentConfig } from "@/lib/db/types";
 import { orNotFound } from "@/lib/db/util";
-import { EXPERIMENT_TYPE_INFO, FINDING_TYPE_LABELS, PRODUCT_STAGE_LABELS, type ExperimentType, type FindingType } from "@/lib/domain";
+import { DECISION_STATUSES, EXPERIMENT_TYPE_INFO, FINDING_TYPE_LABELS, PRODUCT_STAGE_LABELS, type ExperimentType, type FindingType } from "@/lib/domain";
 import { formatDate } from "@/lib/format";
 import type { ReportPoint } from "@/lib/research/report-types";
 import { getReport } from "@/lib/repo/reports";
@@ -82,7 +83,7 @@ const PRIORITY_ORDER = { high: 0, medium: 1, low: 2 } as const;
 export default async function ReportPage({ params }: PageProps<"/reports/[id]">) {
   const { id } = await params;
   const { db } = await requireSession();
-  const { report, run, findings, responses, steps } = await orNotFound(getReport(db, id));
+  const { report, run, findings, responses, steps, decisions } = await orNotFound(getReport(db, id));
   const s = report.sections;
   const lim = report.limitations;
   const cfg = run.experiment_config as unknown as ExperimentConfig;
@@ -94,6 +95,20 @@ export default async function ReportPage({ params }: PageProps<"/reports/[id]">)
   const stimulusUrls = await signedUrls(db, frozenStimuli.map((st) => st.storage_path));
   const assessment = ASSESSMENT[s.research_objectives.hypothesis_assessment.status] ?? ASSESSMENT.insufficient_evidence;
   const highFindings = findings.filter((f) => f.importance === "high").length;
+  // Report items already turned into decisions are matched by title (case-insensitive).
+  const trackedByTitle = new Map(decisions.map((d) => [d.title.trim().toLowerCase(), d.status as (typeof DECISION_STATUSES)[number]]));
+  const findingById = new Map(findings.map((f) => [f.id, f]));
+  const decisionFor = (title: string, description: string, nextStep: string, priority: "high" | "medium" | "low", findingIds: string[]) => {
+    const t = title.trim().slice(0, 200);
+    const finding = findingIds.map((fid) => findingById.get(fid)).find(Boolean);
+    return (
+      <AddDecisionButton
+        tracked={trackedByTitle.get(t.toLowerCase())}
+        findingTitle={finding?.title}
+        draft={{ project_id: report.project_id, finding_id: finding?.id ?? null, title: t, description, next_step: nextStep, priority, status: "not_started" }}
+      />
+    );
+  };
   const actions = [...s.recommended_actions].sort((a, b) => PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority]);
   const attempts = responses.filter((r) => r.task_outcome && r.task_outcome !== "cancelled");
   const completedAttempts = attempts.filter((r) => r.task_outcome === "completed").length;
@@ -313,11 +328,12 @@ export default async function ReportPage({ params }: PageProps<"/reports/[id]">)
                     <Refs ids={a.finding_ids} index={fIndex} />
                   </div>
                   <p className="mt-1 text-muted-foreground">{a.description}</p>
+                  <div className="mt-2">{decisionFor(a.title, a.description, "", a.priority, a.finding_ids)}</div>
                 </div>
               ))}
             </div>
             <Link href={`/decisions?project=${report.project_id}`} className={`${buttonVariants({ variant: "outline", size: "sm" })} mt-4 print:hidden`}>
-              Track them in the Decision Center
+              Open the Decision Center
             </Link>
           </Panel>
           <Panel title="Real-world validation plan">
@@ -343,6 +359,15 @@ export default async function ReportPage({ params }: PageProps<"/reports/[id]">)
                       <dd>{v.success_signal}</dd>
                     </div>
                   </dl>
+                  <div className="mt-3">
+                    {decisionFor(
+                      `Validate: ${v.assumption}`,
+                      `Who: ${v.participants}\nSuccess signal: ${v.success_signal}`,
+                      v.method,
+                      "medium",
+                      v.finding_ids,
+                    )}
+                  </div>
                 </div>
               ))}
             </div>

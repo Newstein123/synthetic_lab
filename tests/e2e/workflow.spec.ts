@@ -110,6 +110,14 @@ test("research workflow: sign up → project → personas → experiment → sim
   await expect(page.getByRole("heading", { name: "What to do next" })).toBeVisible();
   await page.getByRole("tab", { name: /^Actions/ }).click();
   await expect(page.getByRole("heading", { name: "Real-world validation plan" })).toBeVisible();
+  // A recommended action becomes a prefilled, finding-linked decision; the report then shows it as tracked.
+  const actionsPanel = page.getByRole("tabpanel", { name: "Actions & validation" });
+  const trackedBefore = await actionsPanel.getByText(/In Decision Center ·/).count();
+  await actionsPanel.getByRole("button", { name: "Add to Decision Center" }).first().click();
+  await expect(page.getByLabel("Title")).not.toHaveValue("");
+  await expect(page.getByText(/Based on the finding/)).toBeVisible();
+  await page.getByRole("button", { name: "Save decision" }).click();
+  await expect(actionsPanel.getByText(/In Decision Center · Not started/)).toHaveCount(trackedBefore + 1);
   await page.getByRole("tab", { name: /^Findings/ }).click();
   await expect(page.getByRole("heading", { name: "Key findings" })).toBeVisible();
   // A finding reference opens that finding in the Evidence tab.

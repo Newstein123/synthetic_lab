@@ -1,0 +1,22 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Create account · Northwind Outfitters</title><link rel="stylesheet" href="/style.css"><script src="/shop.js"></script></head>
+<body><header><strong>Northwind Outfitters</strong><a href="/">Home</a><a href="/shop.html">Shop</a><a href="/cart.html">Cart (<span id="cart-count">0</span>)</a><a href="/signup.html">Create account</a></header><main><h1>Create an account</h1>
+<form id="f">
+  <label for="email">Email</label><input id="email" name="email" type="email" required>
+  <label for="password">Password</label><input id="password" name="password" type="password" required>
+  <button type="submit">Create account</button>
+  <p id="msg" class="error"></p>
+</form>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  document.getElementById("f").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const pw = document.getElementById("password").value;
+    // The rule is only revealed after a failed attempt (a realistic friction point).
+    if (pw.length < 10 || !/[0-9]/.test(pw)) {
+      document.getElementById("msg").textContent = "Password must be at least 10 characters and include a number.";
+      return;
+    }
+    document.querySelector("main").innerHTML = "<h1>Account created</h1><p class=\"success\">Welcome to Northwind! Your account is ready.</p>";
+  });
+});
+</script></main><footer><span>© Northwind</span><a href="/help.html">Help &amp; returns</a><a href="/about.html">About</a></footer></body></html>

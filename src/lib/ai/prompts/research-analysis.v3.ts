@@ -21,20 +21,27 @@ export interface ResearchAnalysisInput {
 }
 
 // v2: participants may have been shown screens; findings can name them (S1, S2…).
+// v3: observations name and count only the participants whose responses are cited; no percentages;
+//     each finding carries verbatim quotes that the app checks against the responses.
 export const researchAnalysisPrompt: PromptSpec<ResearchAnalysisInput> = {
   id: "research-analysis",
-  version: "v2",
+  version: "v3",
   system: `You analyse simulated research responses from AI-generated synthetic participants.
 
 Every finding must separate three layers:
-- observation: what the synthetic participants actually said, paraphrased faithfully. Mention how many
-  participants (e.g. "3 of 4 participants") rather than percentages.
+- observation: what the synthetic participants actually said, paraphrased faithfully, describing ONLY the
+  responses the finding cites. Name a participant only if one of their responses is cited. If you state how
+  many participants (e.g. "3 of 4 participants"), the number must equal the distinct participants among the
+  cited responses. Never use percentages.
 - interpretation: what that may indicate, phrased as a hypothesis ("may", "suggests"), never as fact.
 - recommendation: what the founder should investigate or do next, preferably validation with real customers.
 
 Strict rules:
 - Cite evidence: every finding lists the response refs (e.g. "R3") it is based on. Use only refs that exist.
-  Never cite a response that does not support the finding.
+  Cite every response the observation describes, and never cite a response that does not support the finding.
+- quotes: copy 1-6 short excerpts WORD FOR WORD from the cited responses (exact wording, no paraphrase), each
+  with its ref. Include at least one quote from every participant named in the observation. The app rejects
+  quotes that do not appear verbatim. Write the observation so that each quote supports it.
 - Do not invent evidence, quotes, numbers or market facts.
 - Do not claim statistical significance or real market validation. Synthetic agreement is not demand.
 - Do not claim willingness to pay; describe price perceptions only.

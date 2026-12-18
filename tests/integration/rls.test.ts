@@ -170,6 +170,15 @@ describe("row level security", () => {
     expect((await a.rpc("claim_login_recording", { worker_id: "x" })).error).not.toBeNull();
   });
 
+  it("rate-limits each user separately and hides the counters", async () => {
+    const hit = async (c: Client) => (await c.rpc("hit_rate_limit", { bucket: "test", max_hits: 2, window_seconds: 60 })).data?.[0]?.allowed;
+    expect([await hit(a), await hit(a), await hit(a)]).toEqual([true, true, false]);
+    // B has its own budget and cannot read or reset A's counters.
+    expect(await hit(b)).toBe(true);
+    expect((await b.from("rate_limits" as never).select("*")).error).not.toBeNull();
+    expect((await anon.rpc("hit_rate_limit", { bucket: "test", max_hits: 2, window_seconds: 60 })).error).not.toBeNull();
+  });
+
   it("cascades deletes from a project to its research data", async () => {
     await a.from("projects").delete().eq("id", ids.project);
     const { data } = await a.from("simulation_responses").select("id").eq("id", ids.response);

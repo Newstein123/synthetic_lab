@@ -1,8 +1,8 @@
 import "server-only";
 import { activeModel } from "@/lib/ai/gemini-client";
 import { simulationPrompt } from "@/lib/ai/prompts/simulation.v2";
-import { researchAnalysisPrompt } from "@/lib/ai/prompts/research-analysis.v2";
-import { reportGenerationPrompt } from "@/lib/ai/prompts/report-generation.v1";
+import { researchAnalysisPrompt } from "@/lib/ai/prompts/research-analysis.v3";
+import { reportGenerationPrompt } from "@/lib/ai/prompts/report-generation.v2";
 import { responseEvaluationPrompt } from "@/lib/ai/prompts/response-evaluation.v2";
 import { browserPlannerPrompt, browserVerifierPrompt } from "@/lib/ai/prompts/browser.v1";
 import { isUsability } from "@/lib/domain";

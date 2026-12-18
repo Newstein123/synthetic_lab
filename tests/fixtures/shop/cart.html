@@ -1,0 +1,18 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Cart · Northwind Outfitters</title><link rel="stylesheet" href="/style.css"><script src="/shop.js"></script></head>
+<body><header><strong>Northwind Outfitters</strong><a href="/">Home</a><a href="/shop.html">Shop</a><a href="/cart.html">Cart (<span id="cart-count">0</span>)</a><a href="/signup.html">Create account</a></header><main><h1>Your cart</h1><div id="items"></div>
+<div style="margin-top:24px">
+  <label for="code">Discount code</label><input id="code" name="code" placeholder="Enter code">
+  <button id="apply" type="button">Apply code</button>
+</div>
+<p><a id="checkout" href="/checkout.html">Proceed to checkout</a></p>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const items = cart.read().map((id) => PRODUCTS.find((p) => p.id === id)).filter(Boolean);
+  const total = items.reduce((s, p) => s + p.price, 0);
+  document.getElementById("items").innerHTML = items.length
+    ? `<ul>${items.map((p) => `<li>${p.name} — ${money(p.price)}</li>`).join("")}</ul><p class="price">Total: <span id="total">${money(total)}</span></p>`
+    : "<p>Your cart is empty.</p>";
+  // Known defect (ground truth): the Apply button does nothing, so discount codes can never be applied.
+  document.getElementById("apply").addEventListener("click", () => {});
+});
+</script></main><footer><span>© Northwind</span><a href="/help.html">Help &amp; returns</a><a href="/about.html">About</a></footer></body></html>

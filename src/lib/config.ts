@@ -27,6 +27,14 @@ export const config = {
   get allowLocalTargets() {
     return process.env.SYNTHETICLAB_ALLOW_LOCAL_TARGETS === "true";
   },
+  /**
+   * "Record test login" opens a visible browser window on the worker, so it only works where a person
+   * can see the worker's screen. Off by default in production; set on both the app and the worker.
+   */
+  get loginRecording() {
+    const flag = process.env.SYNTHETICLAB_LOGIN_RECORDING ?? process.env.WORKER_LOGIN_RECORDING;
+    return (flag ?? (process.env.NODE_ENV === "production" ? "false" : "true")) === "true";
+  },
   get supabaseUrl() {
     return process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
   },

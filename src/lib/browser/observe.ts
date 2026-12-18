@@ -56,11 +56,16 @@ function extract(maxElements: number): Observation {
     "[contenteditable=true]",
   ].join(",");
 
+  // Sites often make native dropdowns, checkboxes and radios transparent and lay custom styling
+  // underneath; users still click the real control, so opacity is ignored for those.
+  const transparentControl = (el: Element) =>
+    el.tagName === "SELECT" || (el.tagName === "INPUT" && ["checkbox", "radio"].includes((el as HTMLInputElement).type));
   const visible = (el: Element) => {
     const rect = el.getBoundingClientRect();
     if (rect.width < 2 || rect.height < 2) return false;
     const style = getComputedStyle(el);
-    return style.visibility !== "hidden" && style.display !== "none" && Number(style.opacity) > 0.05;
+    if (style.visibility === "hidden" || style.display === "none") return false;
+    return transparentControl(el) || Number(style.opacity) > 0.05;
   };
 
   const labelFor = (el: HTMLElement) => {

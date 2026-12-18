@@ -13,6 +13,7 @@ import { hostname } from "node:os";
 import { recordLogin } from "@/lib/browser/login-recorder";
 import { executeBrowserRun } from "@/lib/browser/runner";
 import { getBrowser } from "@/lib/browser/session";
+import { config } from "@/lib/config";
 import { adminClient } from "@/lib/supabase/admin";
 
 // Configuration is read lazily, so loading the env file here (after imports) is fine.
@@ -34,7 +35,7 @@ async function claim() {
 }
 
 // Login recording opens a visible window, so it only makes sense where a person can see the screen.
-const RECORD_LOGINS = (process.env.WORKER_LOGIN_RECORDING ?? (process.env.NODE_ENV === "production" ? "false" : "true")) === "true";
+const RECORD_LOGINS = config.loginRecording;
 
 async function claimRecording() {
   if (!RECORD_LOGINS) return null;

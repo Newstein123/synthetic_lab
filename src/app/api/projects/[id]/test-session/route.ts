@@ -1,11 +1,12 @@
 import { requireApiSession } from "@/lib/auth";
+import { config } from "@/lib/config";
 import { InputError } from "@/lib/errors";
 import { handler, json } from "@/lib/http";
 import { getTestSession, revokeTestSession, uploadTestSession } from "@/lib/repo/test-sessions";
 
 export const GET = handler(async (_req: Request, ctx: RouteContext<"/api/projects/[id]/test-session">) => {
   const { db } = await requireApiSession();
-  return json({ session: await getTestSession(db, (await ctx.params).id) });
+  return json({ session: await getTestSession(db, (await ctx.params).id), recording: config.loginRecording });
 });
 
 /** Uploads a Playwright storage-state file (multipart field "file", max 1 MB). */

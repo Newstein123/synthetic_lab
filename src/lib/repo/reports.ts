@@ -16,10 +16,11 @@ export async function listReports(db: Db, opts: { projectId?: string; limit?: nu
 
 export async function getReport(db: Db, id: string) {
   const report = must(await db.from("research_reports").select("*").eq("id", id).single(), "report");
-  const [run, findings, responses] = await Promise.all([
+  const [run, findings, responses, decisions] = await Promise.all([
     db.from("simulation_runs").select("*").eq("id", report.run_id).single(),
     db.from("research_findings").select("*").eq("run_id", report.run_id).order("position"),
     db.from("simulation_responses").select("*").eq("run_id", report.run_id).order("question_position"),
+    db.from("decision_actions").select("id, title, status").eq("project_id", report.project_id),
   ]);
   const runRow = must(run, "run");
   const responseRows = must(responses, "responses");
@@ -30,6 +31,7 @@ export async function getReport(db: Db, id: string) {
     findings: must(findings, "findings"),
     responses: responseRows,
     steps,
+    decisions: must(decisions, "decisions"),
   };
 }
 export type ReportDetail = Awaited<ReturnType<typeof getReport>>;

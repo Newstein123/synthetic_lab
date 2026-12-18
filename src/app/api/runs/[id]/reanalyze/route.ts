@@ -11,7 +11,7 @@ export const maxDuration = 800;
 /** Re-runs analysis and report generation on the stored responses. */
 export const POST = handler(async (_req: Request, ctx: RouteContext<"/api/runs/[id]/reanalyze">) => {
   const session = await requireApiSession();
-  aiRateLimit(session.userId);
+  await aiRateLimit(session.db);
   const run = await getRun(session.db, (await ctx.params).id);
   if (run.status !== "completed" || isWorkerActive(run.id)) throw new ConflictError("Only completed runs can be re-analysed.");
   if (run.provider === "demo") throw new ConflictError("Demo runs contain pre-written results and cannot be re-analysed.");

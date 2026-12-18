@@ -7,7 +7,7 @@ import { questionSuggestInput } from "@/lib/validation";
 
 export const POST = handler(async (req: Request) => {
   const session = await requireApiSession();
-  aiRateLimit(session.userId);
+  await aiRateLimit(session.db);
   const input = questionSuggestInput.parse(await readJson(req));
   const project = await getProject(session.db, input.project_id);
   const result = await suggestExperimentPlan({ ...input, product: project });

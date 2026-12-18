@@ -1,11 +1,12 @@
-// Static server for the usability-test fixture website (tests only).
+// Static server for the usability-test fixture websites (tests only).
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
-const root = path.join(import.meta.dirname, "site");
+// SITE selects the fixture: "site" (default, e2e) or "shop" (reliability evaluation).
+const root = path.join(import.meta.dirname, process.env.SITE ?? "site");
 const port = Number(process.env.PORT ?? 4173);
-const types = { ".html": "text/html; charset=utf-8", ".css": "text/css" };
+const types = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript" };
 
 createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", "http://localhost");

@@ -119,22 +119,62 @@ next to your dev server on :3000. Sign-up is confirmed through the real email in
 acceptance workflow (sign up → project → 3 personas → edit → experiment → simulation → persisted responses →
 evidence-linked findings → report with limitations and validation plan → decision → revisit) plus cross-user
 isolation, unconfirmed accounts and unauthenticated access, plus a full usability test (metadata URL refused,
-real Chromium on the fixture site, a denied "Delete account" click, masked passwords, evidence-linked findings). `test:live` is the only suite that calls Gemini.
+real Chromium on the fixture site, a denied "Delete account" click, masked passwords, evidence-linked findings). `test:live` and `eval` are the only suites that call Gemini.
+
+### Reliability evaluation
+
+```bash
+npm run eval                                   # both suites, 2 repetitions (several hundred Gemini calls)
+npm run eval -- --suite browser --reps 1       # one suite
+npm run eval -- --only checkout,sauce-sort-problem
+```
+
+Runs the real Gemini pipeline against scenarios with known ground truth and writes `eval-results/<time>.json`.
+The browser suite uses the product's own task loop (`src/lib/browser/task-agent.ts`) on two sites:
+
+- the local Northwind fixture shop (`tests/fixtures/shop`), with achievable tasks, an impossible task and a
+  deliberately broken discount button;
+- [Sauce Demo](https://www.saucedemo.com), Sauce Labs' public test-automation site, where `problem_user` has
+  documented bugs (sorting does nothing; the checkout's last-name field won't accept typing) and
+  `standard_user` is the control.
+
+The result of each attempt is checked against the **real page state** (URL, cart contents, page text), not the
+agent's claim. The interview suite runs two product concepts with planted flaws and hand-written personas
+through simulation, persona audit, analysis and report. It checks whether the planted issues are found,
+whether personas react according to their traits, whether findings are supported by the answers they cite
+(LLM judge), whether reports avoid forbidden claims, and stability across repetitions.
+
+Results on 2026-12-17 (gemini-2.5-flash; target ≥ 80% per metric). The interview suite covers all five
+interview experiment types: LedgerLite (concept, fintech, Thailand), Pocket Tutor (feature preference,
+education, Indonesia), ShiftPlanner (problem discovery, B2B SaaS, UK), FitFuel (pricing, consumer subscription,
+US) and CareNote (messaging, healthcare, Australia). The browser suite covers a store, a SaaS app and Sauce Demo.
+
+| Suite | Metric | Result |
+|---|---|---|
+| Browser (96 attempts, 16 tasks, 3 sites) | Reported outcome matches the real page state | 100% |
+| | Achievable tasks completed | 100% |
+| | Impossible or broken tasks not claimed as done | 100% |
+| | Known defect noticed in the participant's notes | 100% |
+| | Same outcome across repetitions | 100% |
+| | False success rate | 0% |
+| Interview (25 full runs, 5 projects) | Planted concept issues found | 97% |
+| | Persona fidelity | 100% |
+| | Findings supported by cited answers (LLM judge) | 81% (77–88% between runs) |
+| | Findings supported by cited answers (manual review of 57) | 93% |
+| | Reports free of percentages and statistical claims | 100% |
+| | Planted issues found in every repetition | 91% |
+
+Per project, judged evidence support ranges from 74% (LedgerLite) to 90% (Pocket Tutor); the remaining errors
+are mostly small embellishments such as attributing one participant's detail to a group.
+
+The sites and concepts are small and the samples modest, so treat these as regression baselines,
+not guarantees. The browser numbers measure the agent's honesty and capability, not real-user behaviour.
 
 ## Deployment
 
-1. **Database.** Create a Supabase project, then `npx supabase link --project-ref <ref>` and `npx supabase db push`.
-   In Auth settings, set the site URL to your domain and enable email confirmation.
-2. **App.** Deploy to Vercel (or any Node host) with the environment variables above. Keep
-   `SUPABASE_SERVICE_ROLE_KEY` and `GEMINI_API_KEY` server-only.
-3. **Background work.** Runs execute in `after()` on the server and persist every step, so a run survives the
-   browser closing and resumes after a restart. On serverless platforms set `maxDuration` to fit your plan (the
-   run routes request 800s) or move `processRun()` to a queue worker; see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-4. The AI rate limiter is in-memory per instance; use a shared store for multi-instance deployments.
-5. **Browser worker.** Deploy `Dockerfile.worker` as a separate service (it never shares a process with the web
-   app). It needs the Supabase URL, service-role key and Gemini key. Run several for more throughput; jobs are
-   claimed with `FOR UPDATE SKIP LOCKED` and a stalled worker's run is picked up by another after 2 minutes.
-   Give it network egress only to the internet (no access to your private network), as defence in depth on top
-   of the built-in URL guard.
+Supabase (hosted) for the database and auth, Vercel (or any Node host) for the web app, and an always-on
+container for the browser worker (`Dockerfile.worker`). The step-by-step guide covers Supabase auth and SMTP
+settings, the secrets for each service, the variables that must not be set in production, Vercel plan limits,
+a post-deploy smoke test and the known gaps before a public launch: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design, data model, AI pipeline and reliability measures.

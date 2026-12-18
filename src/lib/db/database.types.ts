@@ -175,6 +175,20 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"rate_limits": {
+                  Row: {
+                    "hits": number,"key": string,"window_start": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "hits": number,"key": string,"window_start": string
+                  }
+                  Update: {
+                    "hits"?: number,"key"?: string,"window_start"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"research_experiments": {
                   Row: {
                     "additional_context": string,"created_at": string,"evaluation_criteria": (string)[],"hypothesis": string,"id": string,"is_demo": boolean,"max_steps_per_task": number,"name": string,"objective": string,"owner_id": string,"project_id": string,"status": string,"type": string,"updated_at": string,"use_test_session": boolean
@@ -428,7 +442,12 @@ isOneToOne: false
         to: "test_sessions"
         isOneToOne: false
         isSetofReturn: true
-      } }
+      } },
+"hit_rate_limit":
+{ Args: { "bucket": string,"max_hits": number,"window_seconds": number }; Returns: {
+              "allowed": boolean,"retry_after_seconds": number
+            }[]
+                           }
           }
           Enums: {
             [_ in never]: never
