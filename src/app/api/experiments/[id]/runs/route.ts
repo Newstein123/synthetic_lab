@@ -5,7 +5,8 @@ import { rateLimit } from "@/lib/rate-limit";
 import { createRun } from "@/lib/repo/runs";
 import { processRun } from "@/lib/research/run-worker";
 
-export const maxDuration = 800;
+// Vercel Hobby allows at most 300 s. A longer run resumes from its saved progress (see run-worker).
+export const maxDuration = 300;
 
 /** Starts a simulation run. Returns immediately; the worker continues in the background. */
 export const POST = handler(async (_req: Request, ctx: RouteContext<"/api/experiments/[id]/runs">) => {

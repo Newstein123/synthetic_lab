@@ -60,8 +60,7 @@ The limits in `.env.example` (`SYNTHETICLAB_MAX_*`, timeouts) are optional and h
 1. Import the repository and keep the framework preset as Next.js. Add the web-app variables above for
    **Production** (and Preview, if previews should work).
 2. Put the functions in the same region as the Supabase project (**Settings → Functions → Region**).
-3. Simulations run in `after()` and request `maxDuration = 800` seconds. That needs **Fluid compute**,
-   which is on by default for new projects, and the **Pro** plan. On Hobby the cap is 300 s.
+3. Simulations run in `after()` with `maxDuration = 300` seconds, the Hobby plan's limit.
    - A run that outlives its function is not lost. Every answer is saved as it finishes. The run page
      restarts a run whose heartbeat is more than 60 s old, and it continues with the remaining questions.
 4. Rate limits (20 AI calls per minute per user, 10 run starts per minute per user) are counted in Postgres,
