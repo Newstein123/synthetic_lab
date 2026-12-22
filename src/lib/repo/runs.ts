@@ -142,23 +142,23 @@ export async function createRun({ db }: Session, experimentId: string): Promise<
   if (insert.error?.code === "23505") throw new ConflictError("Another run of this experiment was just started. Refresh the page.");
   const run = must(insert, "run");
 
-  must(
-    await db
-      .from("simulation_responses")
-      .insert(
-        cfg.participants.flatMap((p) =>
-          cfg.questions.map((q) => ({
-            run_id: run.id,
-            synthetic_user_id: p.synthetic_user_id,
-            persona_snapshot_id: p.snapshot_id,
-            question_id: q.id,
-            question_position: q.position,
-          })),
-        ),
-      )
-      .select("id"),
-    "responses",
-  );
+  const responses = await db
+    .from("simulation_responses")
+    .insert(
+      cfg.participants.flatMap((p) =>
+        cfg.questions.map((q) => ({
+          run_id: run.id,
+          synthetic_user_id: p.synthetic_user_id,
+          persona_snapshot_id: p.snapshot_id,
+          question_id: q.id,
+          question_position: q.position,
+        })),
+      ),
+    )
+    .select("id");
+  // A run without its responses would sit in the queue forever.
+  if (responses.error) await db.from("simulation_runs").delete().eq("id", run.id);
+  must(responses, "responses");
   return run;
 }
 

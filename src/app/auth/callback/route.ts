@@ -8,7 +8,7 @@ function safeNext(next: string | null) {
 }
 
 /**
- * Target of the links in auth emails (sign-up confirmation). Exchanges the
+ * Target of the links in auth emails (sign-up confirmation, password reset). Exchanges the
  * PKCE code, or verifies a token hash, for a session cookie.
  */
 export async function GET(request: NextRequest) {
@@ -27,6 +27,12 @@ export async function GET(request: NextRequest) {
 
   if (error) {
     const login = new URL("/login", url.origin);
+    if (next === "/reset-password") {
+      // PKCE links only work in the browser that asked for them.
+      const retry = new URL("/forgot-password", url.origin);
+      retry.searchParams.set("error", "The reset link is invalid or has expired, or was opened in a different browser. Request a new one.");
+      return NextResponse.redirect(retry);
+    }
     login.searchParams.set("error", "The confirmation link is invalid or has expired. Sign in or sign up again.");
     return NextResponse.redirect(login);
   }
