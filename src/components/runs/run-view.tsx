@@ -11,6 +11,8 @@ import { DemoBanner, ProviderBadge, SyntheticNotice } from "@/components/demo";
 import { PageHeader } from "@/components/page-header";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useLocale, useMessages } from "@/i18n/client";
+import { fmt } from "@/i18n/format";
 import { api, toastError } from "@/lib/api-client";
 import type { ExperimentConfig, FindingRow } from "@/lib/db/types";
 import { formatDate } from "@/lib/format";
@@ -39,6 +41,8 @@ export function RunView({
   stimuli: GalleryItem[];
 }) {
   const router = useRouter();
+  const t = useMessages().runs;
+  const locale = useLocale();
   const [data, setData] = useState(initial);
   const [busy, setBusy] = useState<"cancel" | "reanalyze" | null>(null);
   const [evidenceId, setEvidenceId] = useState<string | null>(null);
@@ -48,7 +52,7 @@ export function RunView({
   const { run, responses, findings, report, decisions, steps, liveShots } = data;
   const cfg = run.experiment_config as unknown as ExperimentConfig;
   const browser = run.runner === "browser";
-  const unit = browser ? "Task" : "Q";
+  const unit = (position: number) => fmt(browser ? t.taskUnit : t.questionUnit, { number: position + 1 });
   const active = ACTIVE.has(run.status);
   const polling = active || run.analysis_status === "running";
 
@@ -68,8 +72,8 @@ export function RunView({
 
   useEffect(() => {
     if (!polling) return;
-    const t = setInterval(refresh, 1500);
-    return () => clearInterval(t);
+    const timer = setInterval(refresh, 1500);
+    return () => clearInterval(timer);
   }, [polling, refresh]);
 
   // Keep local state in sync when the server component re-renders (router.refresh()).
@@ -83,7 +87,7 @@ export function RunView({
     setBusy("cancel");
     try {
       await api(`/api/runs/${run.id}/cancel`, { method: "POST" });
-      toast.success("Cancelling… the current model calls will finish first.");
+      toast.success(t.cancelToast);
       await refresh();
     } catch (err) {
       toastError(err);
@@ -96,7 +100,7 @@ export function RunView({
     setBusy("reanalyze");
     try {
       await api(`/api/runs/${run.id}/reanalyze`, { method: "POST" });
-      toast.success("Re-running analysis on the stored responses…");
+      toast.success(t.reanalyzeToast);
       setData((d) => ({ ...d, run: { ...d.run, analysis_status: "running", status: "analyzing" } }));
     } catch (err) {
       toastError(err);
@@ -109,7 +113,7 @@ export function RunView({
     f.evidence_response_ids
       .map((id) => byId.get(id))
       .filter((r) => r !== undefined)
-      .map((r) => ({ responseId: r.id, label: `${names.get(r.persona_snapshot_id) ?? "Participant"} · ${unit}${browser ? " " : ""}${r.question_position + 1}` }));
+      .map((r) => ({ responseId: r.id, label: `${names.get(r.persona_snapshot_id) ?? t.participantFallback} · ${unit(r.question_position)}` }));
 
   const createDecision = (f: FindingRow) =>
     setDecision({
@@ -133,7 +137,7 @@ export function RunView({
   return (
     <>
       <PageHeader
-        title={`${run.research_experiments?.name ?? "Experiment"} · run #${run.run_number}`}
+        title={fmt(t.heading, { experiment: run.research_experiments?.name ?? t.experimentFallback, number: run.run_number })}
         badge={
           <>
             <RunStatusBadge status={run.status} />
@@ -142,27 +146,28 @@ export function RunView({
         }
         description={
           <>
-            {run.projects?.name} · {cfg.participants.length} synthetic participants × {cfg.questions.length} {browser ? "tasks" : "questions"} ·
-            Model <span className="font-mono">{run.model}</span> · Started {formatDate(run.started_at ?? run.created_at)}
+            {run.projects?.name} ·{" "}
+            {fmt(browser ? t.headerCounts.tasks : t.headerCounts.questions, { participants: cfg.participants.length, count: cfg.questions.length })} ·{" "}
+            {t.model} <span className="font-mono">{run.model}</span> · {fmt(t.started, { date: formatDate(run.started_at ?? run.created_at, locale) })}
           </>
         }
-        back={{ href: `/experiments/${run.experiment_id}`, label: "Experiment" }}
+        back={{ href: `/experiments/${run.experiment_id}`, label: t.backToExperiment }}
         actions={
           <>
             {report && (
               <Link href={`/reports/${report.id}`} className={buttonVariants()}>
-                <FileText /> View report
+                <FileText /> {t.viewReport}
               </Link>
             )}
             {run.status === "running" || run.status === "queued" ? (
               <Button variant="outline" onClick={cancel} disabled={busy !== null || run.cancel_requested}>
                 {busy === "cancel" || run.cancel_requested ? <Loader2 className="animate-spin" /> : <Ban />}
-                {run.cancel_requested ? "Cancelling…" : "Cancel run"}
+                {run.cancel_requested ? t.cancelling : t.cancelRun}
               </Button>
             ) : null}
             {run.status === "completed" && run.provider !== "demo" && (
               <Button variant="outline" onClick={reanalyze} disabled={busy !== null || polling}>
-                {busy === "reanalyze" ? <Loader2 className="animate-spin" /> : <RefreshCw />} Re-run analysis
+                {busy === "reanalyze" ? <Loader2 className="animate-spin" /> : <RefreshCw />} {t.rerunAnalysis}
               </Button>
             )}
           </>
@@ -170,12 +175,13 @@ export function RunView({
       />
 
       {run.provider === "demo" && (
-        <DemoBanner>This run contains pre-written demo content for illustration. It was not executed by Gemini.</DemoBanner>
+        <DemoBanner>{t.demoBanner}</DemoBanner>
       )}
       {run.provider === "mock" && (
         <DemoBanner>
-          This run used the deterministic <strong>mock AI provider</strong> (testing mode). Responses and findings are
-          template output, not Gemini simulations.
+          {t.mockBanner.before}
+          <strong>{t.mockBanner.strong}</strong>
+          {t.mockBanner.after}
         </DemoBanner>
       )}
 
@@ -185,28 +191,25 @@ export function RunView({
             <span className="flex items-center gap-2 font-medium">
               <Loader2 className="size-4 animate-spin text-primary" />
               {run.status === "analyzing"
-                ? "Analysing responses and writing the report…"
+                ? t.progress.analyzing
                 : run.status === "queued"
                   ? browser
-                    ? "Waiting for a browser worker…"
-                    : "Queued…"
+                    ? t.progress.waitingWorker
+                    : t.progress.queued
                   : browser
-                    ? "Participants are using the website…"
-                    : "Simulating responses…"}
+                    ? t.progress.usingWebsite
+                    : t.progress.simulating}
             </span>
             <span className="tabular-nums text-muted-foreground">
-              {run.progress_done}/{run.progress_total} completed
-              {run.progress_failed > 0 && `, ${run.progress_failed} failed`}
+              {fmt(t.progress.done, { done: run.progress_done, total: run.progress_total })}
+              {run.progress_failed > 0 && fmt(t.progress.failed, { count: run.progress_failed })}
             </span>
           </div>
           <div className="h-2 overflow-hidden rounded-full bg-muted">
             <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${pct}%` }} />
           </div>
           <p className="mt-2 text-xs text-muted-foreground">
-            {browser
-              ? "A separate browser worker runs this test. If it stays queued, make sure the worker is running (npm run worker)."
-              : "The simulation runs on the server and continues if you close this page."}{" "}
-            Progress shown here is read from the database.
+            {fmt(t.progress.note, { note: browser ? t.progress.browserNote : t.progress.serverNote, database: t.progress.databaseNote })}
           </p>
         </div>
       )}
@@ -238,19 +241,19 @@ export function RunView({
       <Tabs value={tab ?? (findings.length ? "findings" : "responses")} onValueChange={(v) => setTab(String(v))}>
         <div className="overflow-x-auto">
           <TabsList>
-            <TabsTrigger value="findings">Findings ({findings.length})</TabsTrigger>
+            <TabsTrigger value="findings">{fmt(t.tabs.findings, { count: findings.length })}</TabsTrigger>
             <TabsTrigger value="responses">
-              {browser ? "Task attempts" : "Responses"} ({run.progress_done}/{run.progress_total})
+              {fmt(browser ? t.tabs.taskAttempts : t.tabs.responses, { done: run.progress_done, total: run.progress_total })}
             </TabsTrigger>
-            {comparison && <TabsTrigger value="compare">Compare with run #{comparison.previous.run_number}</TabsTrigger>}
-            <TabsTrigger value="config">Configuration</TabsTrigger>
+            {comparison && <TabsTrigger value="compare">{fmt(t.tabs.compare, { number: comparison.previous.run_number })}</TabsTrigger>}
+            <TabsTrigger value="config">{t.tabs.config}</TabsTrigger>
           </TabsList>
         </div>
 
         <TabsContent value="findings" className="mt-4 space-y-4">
           {findings.length === 0 ? (
             <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
-              {polling ? "Findings appear when the analysis finishes." : "No findings were produced for this run."}
+              {polling ? t.findingsPending : t.noFindings}
             </p>
           ) : (
             <>
@@ -267,7 +270,7 @@ export function RunView({
               ))}
               {ruleFindings.length > 0 && (
                 <>
-                  <h3 className="pt-2 text-sm font-semibold text-muted-foreground">Automated checks: gaps and data quality</h3>
+                  <h3 className="pt-2 text-sm font-semibold text-muted-foreground">{t.automatedChecks}</h3>
                   {ruleFindings.map((f) => (
                     <FindingCard
                       key={f.id}
@@ -290,13 +293,11 @@ export function RunView({
             <section key={q.position} className="space-y-3">
               <h3 className="font-semibold">
                 <span className="mr-2 font-mono text-sm text-muted-foreground">
-                  {unit}
-                  {browser ? " " : ""}
-                  {q.position + 1}
+                  {unit(q.position)}
                 </span>
                 {q.text}
               </h3>
-              {q.success_criteria && <p className="text-xs text-muted-foreground">Completed when: {q.success_criteria}</p>}
+              {q.success_criteria && <p className="text-xs text-muted-foreground">{fmt(t.completedWhen, { criteria: q.success_criteria })}</p>}
               <div className="grid gap-3 lg:grid-cols-2">
                 {responses
                   .filter((r) => r.question_position === q.position)
@@ -305,11 +306,11 @@ export function RunView({
                       <AttemptCard
                         key={r.id}
                         response={r}
-                        personaName={names.get(r.persona_snapshot_id) ?? "Participant"}
+                        personaName={names.get(r.persona_snapshot_id) ?? t.participantFallback}
                         steps={steps.filter((st) => st.response_id === r.id)}
                       />
                     ) : (
-                      <ResponseCard key={r.id} response={r} personaName={names.get(r.persona_snapshot_id) ?? "Participant"} />
+                      <ResponseCard key={r.id} response={r} personaName={names.get(r.persona_snapshot_id) ?? t.participantFallback} />
                     ),
                   )}
               </div>
@@ -326,52 +327,56 @@ export function RunView({
         <TabsContent value="config" className="mt-4 space-y-4">
           {stimuli.length > 0 && (
             <div className="rounded-xl border bg-card p-5">
-              <h3 className="mb-3 text-sm font-semibold">Screens shown to participants</h3>
+              <h3 className="mb-3 text-sm font-semibold">{t.config.screens}</h3>
               <StimulusGallery items={stimuli} />
             </div>
           )}
           <div className="grid gap-4 lg:grid-cols-2">
             <div className="rounded-xl border bg-card p-5 text-sm">
-              <h3 className="mb-3 font-semibold">Frozen experiment configuration</h3>
+              <h3 className="mb-3 font-semibold">{t.config.frozen}</h3>
               <dl className="space-y-2">
                 <div>
-                  <dt className="text-xs text-muted-foreground">Objective</dt>
-                  <dd>{cfg.experiment.objective || "Not provided"}</dd>
+                  <dt className="text-xs text-muted-foreground">{t.config.objective}</dt>
+                  <dd>{cfg.experiment.objective || t.config.notProvided}</dd>
                 </div>
                 <div>
-                  <dt className="text-xs text-muted-foreground">Hypothesis</dt>
-                  <dd>{cfg.experiment.hypothesis || "Not provided"}</dd>
+                  <dt className="text-xs text-muted-foreground">{t.config.hypothesis}</dt>
+                  <dd>{cfg.experiment.hypothesis || t.config.notProvided}</dd>
                 </div>
                 <div>
-                  <dt className="text-xs text-muted-foreground">Additional context</dt>
-                  <dd className="whitespace-pre-wrap">{cfg.experiment.additional_context || "None"}</dd>
+                  <dt className="text-xs text-muted-foreground">{t.config.additionalContext}</dt>
+                  <dd className="whitespace-pre-wrap">{cfg.experiment.additional_context || t.config.none}</dd>
                 </div>
                 {cfg.target && (
                   <div>
-                    <dt className="text-xs text-muted-foreground">Website under test</dt>
+                    <dt className="text-xs text-muted-foreground">{t.config.website}</dt>
                     <dd className="break-all">
-                      {cfg.target.url} (allowed: {cfg.target.allowed_domains.join(", ")}; max {cfg.target.max_steps_per_task} steps per task)
+                      {fmt(t.config.websiteDetail, {
+                        url: cfg.target.url,
+                        domains: cfg.target.allowed_domains.join(", "),
+                        max: cfg.target.max_steps_per_task,
+                      })}
                     </dd>
                   </div>
                 )}
                 <div>
-                  <dt className="text-xs text-muted-foreground">Participants (snapshot versions)</dt>
+                  <dt className="text-xs text-muted-foreground">{t.config.participants}</dt>
                   <dd>{cfg.participants.map((p) => `${p.name} v${p.version}`).join(", ")}</dd>
                 </div>
               </dl>
             </div>
             <div className="rounded-xl border bg-card p-5 text-sm">
-              <h3 className="mb-3 font-semibold">Model and prompts</h3>
+              <h3 className="mb-3 font-semibold">{t.config.modelAndPrompts}</h3>
               <dl className="space-y-2">
                 <div>
-                  <dt className="text-xs text-muted-foreground">Provider / model</dt>
+                  <dt className="text-xs text-muted-foreground">{t.config.providerModel}</dt>
                   <dd className="font-mono">
                     {run.provider} / {run.model}
                   </dd>
                 </div>
                 {Object.entries((run.prompt_versions as Record<string, string>) ?? {}).map(([k, v]) => (
                   <div key={k}>
-                    <dt className="text-xs text-muted-foreground capitalize">{k} prompt</dt>
+                    <dt className="text-xs text-muted-foreground capitalize">{fmt(t.config.prompt, { name: k })}</dt>
                     <dd className="font-mono">{v}</dd>
                   </div>
                 ))}
@@ -384,7 +389,7 @@ export function RunView({
       <EvidenceDialog
         steps={evidence && browser ? steps.filter((st) => st.response_id === evidence.id) : null}
         response={evidence}
-        personaName={evidence ? names.get(evidence.persona_snapshot_id) ?? "Participant" : ""}
+        personaName={evidence ? names.get(evidence.persona_snapshot_id) ?? t.participantFallback : ""}
         question={evidence ? questionText.get(evidence.question_position) ?? "" : ""}
         onClose={() => setEvidenceId(null)}
       />
@@ -394,7 +399,10 @@ export function RunView({
 }
 
 function ComparisonPanel({ data }: { data: ComparisonData }) {
+  const t = useMessages().runs.compare;
+  const runNumber = useMessages().runs.runNumber;
   const { comparison: c, previous } = data;
+  const headline = c.substantialDifference ? t.substantial : t.consistent;
   return (
     <div className="space-y-4">
       <div
@@ -403,34 +411,35 @@ function ComparisonPanel({ data }: { data: ComparisonData }) {
         <GitCompare className="mt-0.5 size-4 shrink-0" />
         <div>
           <p className="font-medium">
-            {c.substantialDifference ? "Substantial differences from" : "Broadly consistent with"}{" "}
+            {headline.before && `${headline.before} `}
             <Link href={`/runs/${previous.id}`} className="underline">
-              run #{previous.run_number}
+              {fmt(runNumber, { number: previous.run_number })}
             </Link>
-            {!c.substantialDifference && <> · {Math.round(c.stability * 100)}% of findings reappeared</>}
+            {headline.after}
+            {!c.substantialDifference && fmt(t.reappeared, { percent: Math.round(c.stability * 100) })}
           </p>
           {c.notes.map((n) => (
             <p key={n}>{n}</p>
           ))}
           <p className="mt-1 text-xs opacity-80">
-            Synthetic runs vary between executions. Findings that only appear once are less reliable.
+            {t.variance}
           </p>
         </div>
       </div>
       <div className="grid gap-4 lg:grid-cols-3">
-        <ComparisonList title="In both runs" items={c.matched.map((m) => m.b.title)} />
-        <ComparisonList title={`Only in run #${previous.run_number}`} items={c.onlyA.map((f) => f.title)} />
-        <ComparisonList title="Only in this run" items={c.onlyB.map((f) => f.title)} />
+        <ComparisonList title={t.inBoth} items={c.matched.map((m) => m.b.title)} />
+        <ComparisonList title={fmt(t.onlyPrevious, { number: previous.run_number })} items={c.onlyA.map((f) => f.title)} />
+        <ComparisonList title={t.onlyThis} items={c.onlyB.map((f) => f.title)} />
       </div>
       {c.sentimentShifts.length > 0 && (
         <div className="rounded-xl border bg-card p-5 text-sm">
-          <h3 className="mb-2 font-semibold">Sentiment shift by question</h3>
+          <h3 className="mb-2 font-semibold">{t.sentimentShift}</h3>
           <ul className="space-y-1">
             {c.sentimentShifts.map((s) => (
               <li key={s.question_position} className="flex justify-between gap-2">
                 <span>Q{s.question_position + 1}</span>
                 <span className={s.shift >= 0.5 ? "font-medium text-amber-700" : "text-muted-foreground"}>
-                  {Math.round(s.shift * 100)}% of responses changed sentiment
+                  {fmt(t.sentimentChanged, { percent: Math.round(s.shift * 100) })}
                 </span>
               </li>
             ))}
@@ -442,6 +451,7 @@ function ComparisonPanel({ data }: { data: ComparisonData }) {
 }
 
 function ComparisonList({ title, items }: { title: string; items: string[] }) {
+  const t = useMessages().runs.compare;
   return (
     <div className="rounded-xl border bg-card p-5 text-sm">
       <h3 className="mb-2 font-semibold">
@@ -449,12 +459,12 @@ function ComparisonList({ title, items }: { title: string; items: string[] }) {
       </h3>
       {items.length ? (
         <ul className="list-disc space-y-1 pl-4">
-          {items.map((t, i) => (
-            <li key={i}>{t}</li>
+          {items.map((item, i) => (
+            <li key={i}>{item}</li>
           ))}
         </ul>
       ) : (
-        <p className="text-muted-foreground">None</p>
+        <p className="text-muted-foreground">{t.none}</p>
       )}
     </div>
   );

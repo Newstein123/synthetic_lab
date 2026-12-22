@@ -4,9 +4,25 @@ const STOPWORDS = new Set(
   ),
 );
 
-/** Lower-cased content words of 4+ letters, without common stopwords. */
+// Kanji and katakana runs carry most of the meaning in Japanese text; hiragana is mostly grammar.
+const JA_CONTENT_RUN = /[\p{Script=Han}\p{Script=Katakana}ー]{2,}/gu;
+
+/** True when the text contains Japanese (kana or kanji). */
+export function hasJapanese(s: string) {
+  return /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u.test(s);
+}
+
+/**
+ * Content tokens: lower-cased English words of 4+ letters without common
+ * stopwords, plus character pairs from Japanese kanji/katakana runs (Japanese
+ * has no spaces between words).
+ */
 export function contentWords(s: string): Set<string> {
-  return new Set((s.toLowerCase().match(/[a-z]{4,}/g) ?? []).filter((w) => !STOPWORDS.has(w)));
+  const words = (s.toLowerCase().match(/[a-z]{4,}/g) ?? []).filter((w) => !STOPWORDS.has(w));
+  for (const run of s.match(JA_CONTENT_RUN) ?? []) {
+    for (let i = 0; i < run.length - 1; i++) words.push(run.slice(i, i + 2));
+  }
+  return new Set(words);
 }
 
 /** Jaccard similarity on content words: 0 = nothing shared, 1 = identical vocabulary. */

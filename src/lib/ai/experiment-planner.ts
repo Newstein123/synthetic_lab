@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import { EXPERIMENT_TYPE_INFO, type ExperimentType } from "@/lib/domain";
+import { EXPERIMENT_TYPE_INFO, type ExperimentType, type ResearchLanguage } from "@/lib/domain";
 import { generateStructured } from "./gemini-client";
 import { experimentPlanningPrompt } from "./prompts/experiment-planning.v1";
 
@@ -16,10 +16,12 @@ export async function suggestExperimentPlan(input: {
   hypothesis: string;
   additional_context: string;
   product: { name: string; description: string; problem_statement: string; target_audience: string; target_market: string };
+  language?: ResearchLanguage;
 }) {
   const info = EXPERIMENT_TYPE_INFO[input.type];
   return generateStructured({
     prompt: experimentPlanningPrompt,
+    language: input.language,
     input: { ...input, type_label: info.label, type_description: info.description },
     schema: experimentPlan,
     temperature: 0.6,

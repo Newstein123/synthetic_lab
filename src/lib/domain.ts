@@ -7,6 +7,9 @@ export const EXPERIENCE_LEVELS = ["novice", "intermediate", "expert"] as const;
 export const PRODUCT_STAGES = ["idea", "prototype", "mvp", "launched", "scaling"] as const;
 export const PRIORITIES = ["high", "medium", "low"] as const;
 export const DECISION_STATUSES = ["not_started", "in_progress", "completed"] as const;
+/** Language personas answer in and reports are written in, per project. */
+export const RESEARCH_LANGUAGES = ["en", "ja"] as const;
+export type ResearchLanguage = (typeof RESEARCH_LANGUAGES)[number];
 
 export const PRODUCT_STAGE_LABELS: Record<(typeof PRODUCT_STAGES)[number], string> = {
   idea: "Idea",
@@ -136,6 +139,67 @@ export const EXPERIMENT_TYPE_INFO: Record<
   },
 };
 
+/** Japanese question and criteria templates, used for projects whose research language is Japanese. */
+export const EXPERIMENT_TEMPLATES_JA: Record<ExperimentType, { questions: string[]; criteria: string[] }> = {
+  problem_discovery: {
+    questions: [
+      "最後にこの課題に直面したときのことを、順を追って教えてください。何が起きましたか？",
+      "いまはどのように対処していますか？そのやり方で不満な点は何ですか？",
+      "この課題のために、ひと月あたりどのくらいの時間やお金を使っていますか？",
+      "以前に試してうまくいかなかったことはありますか？なぜうまくいかなかったのですか？",
+      "もし明日この課題がなくなったら、あなたにとって何が変わりますか？",
+    ],
+    criteria: ["課題の頻度", "課題の深刻さ", "現在の回避策", "乗り換えのきっかけ"],
+  },
+  concept_evaluation: {
+    questions: [
+      "このプロダクトが何をするものか、ご自身の言葉で説明してください。",
+      "このコンセプトを見て、最初にどう感じましたか？",
+      "試してみようと思う理由は何ですか？逆に、試さない理由は何ですか？",
+      "コンセプトのどの部分が最も価値があると感じ、どの部分が不要だと感じますか？",
+      "登録する前に、どんな疑問が解消されている必要がありますか？",
+    ],
+    criteria: ["コンセプトのわかりやすさ", "感じる価値", "導入の障壁", "未解決の疑問"],
+  },
+  feature_preference: {
+    questions: [
+      "提案された機能のうち、最初に使うのはどれですか？それはなぜですか？",
+      "なくなっても困らない機能はどれですか？",
+      "これがあれば欠かせないツールになる、という足りない機能はありますか？",
+      "仕事にとって重要な順に機能を並べ、1位を選んだ理由を説明してください。",
+    ],
+    criteria: ["必須の機能", "価値の低い機能", "足りない機能"],
+  },
+  pricing_exploration: {
+    questions: [
+      "このようなツールには、いまどのように支払っていますか？価値があるかどうかをどう判断していますか？",
+      "無料プラン、月額サブスクリプション、請求書ごとの手数料、買い切りのうち、どの料金体系が好みですか？それはなぜですか？",
+      "どのくらいの価格になると高すぎると感じますか？",
+      "お金を払ってもよいと思うには、何が含まれている必要がありますか？",
+    ],
+    criteria: ["好みの料金体系", "価格への敏感さの兆候", "価値の基準", "決定的な不満点"],
+  },
+  messaging_positioning: {
+    questions: [
+      "この見出しを読んでください。このプロダクトは何をするもので、誰のためのものだと思いますか？",
+      "どのメッセージがいちばん自分に関係があると感じますか？それはなぜですか？",
+      "わかりにくい、大げさ、または不快に感じる言葉はありますか？",
+      "このプロダクトを同僚に一文で説明するとしたら、どう言いますか？",
+    ],
+    criteria: ["メッセージのわかりやすさ", "セグメントごとの関連性", "信頼性", "わかりにくい表現"],
+  },
+  usability_test: {
+    questions: ["プロダクトの料金を調べてください。", "アカウントを作成してください。"],
+    criteria: ["タスクの完了", "完了までのステップ数", "混乱した箇所", "発生したエラー"],
+  },
+};
+
+/** Japanese success criteria for the usability task templates (same order as the questions). */
+export const USABILITY_TEMPLATE_CRITERIA_JA = [
+  "プランの料金が載っているページが表示されている。",
+  "アカウントが作成されたことが確認できる、またはログイン後の画面が表示されている。",
+];
+
 /** Default success criteria for the usability task templates (same order as the questions). */
 export const USABILITY_TEMPLATE_CRITERIA = [
   "A page showing plan prices is visible.",
@@ -170,3 +234,10 @@ export const FINDING_TYPE_LABELS: Record<FindingType, string> = {
   gap: "Unanswered question",
   data_quality: "Data quality",
 };
+
+/** Starting questions, evaluation criteria and (usability only) task success criteria in the research language. */
+export function experimentTemplate(type: ExperimentType, language: ResearchLanguage) {
+  const { questions, criteria } = language === "ja" ? EXPERIMENT_TEMPLATES_JA[type] : EXPERIMENT_TYPE_INFO[type];
+  const success = language === "ja" ? USABILITY_TEMPLATE_CRITERIA_JA : USABILITY_TEMPLATE_CRITERIA;
+  return { questions, criteria, successCriteria: isUsability(type) ? success : [] };
+}

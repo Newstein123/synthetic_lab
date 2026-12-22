@@ -1,5 +1,5 @@
 import type { PromptSpec } from "@/lib/ai/gemini-client";
-import type { PersonaProfile } from "@/lib/domain";
+import type { PersonaProfile, ResearchLanguage } from "@/lib/domain";
 
 export interface PersonaGenerationInput {
   count: number;
@@ -9,6 +9,8 @@ export interface PersonaGenerationInput {
   context: string;
   product: { name: string; description: string; problem_statement: string };
   existing: { name: string; occupation: string }[];
+  /** Language for human-readable output; default English. */
+  language?: ResearchLanguage;
 }
 
 const SYSTEM = `You create synthetic customer profiles for early-stage product research.
@@ -53,6 +55,8 @@ export interface PersonaRegenerationInput {
   instruction: string;
   product: { name: string; description: string; target_audience: string; target_market: string };
   others: { name: string; occupation: string }[];
+  /** Language for human-readable output; default English. */
+  language?: ResearchLanguage;
 }
 
 export const personaRegenerationPrompt: PromptSpec<PersonaRegenerationInput> = {

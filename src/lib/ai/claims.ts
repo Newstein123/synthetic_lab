@@ -65,5 +65,10 @@ export function countProblem(text: string, backing: number, total: number): stri
 
 /** Participant names mentioned in text (whole-word, case-sensitive as names are proper nouns). */
 export function mentionedNames(text: string, names: string[]): string[] {
-  return names.filter((n) => n.trim() && new RegExp(String.raw`\b${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\b`).test(text));
+  return names.filter((n) => {
+    if (!n.trim()) return false;
+    // Word boundaries don't exist around Japanese names (e.g. 田中さんは…), so match them as substrings.
+    if (/[^\x00-\x7F]/.test(n)) return text.includes(n);
+    return new RegExp(String.raw`\b${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\b`).test(text);
+  });
 }

@@ -56,7 +56,7 @@ function normalize(text: string) {
 export function quoteAppears(quote: string, source: string) {
   const haystack = normalize(source);
   const parts = normalize(quote)
-    .replace(/^["']|["']$/g, "")
+    .replace(/^["'「『]|["'」』]$/g, "")
     .split(/\.\.\.|\u2026/)
     .map((p) => p.trim().replace(/^[\s.,;:'"-]+|[\s.,;:'"-]+$/g, ""))
     .filter(Boolean);
@@ -115,6 +115,7 @@ export function keepGroundedFindings(output: AnalysisOutput, input: ResearchAnal
 
 export function analyzeResponses(input: ResearchAnalysisInput, signal?: AbortSignal) {
   return generateStructured({
+    language: input.config.project.research_language,
     prompt: researchAnalysisPrompt,
     input,
     schema: analysisOutput,
@@ -159,6 +160,7 @@ export async function auditFindings(output: AnalysisOutput, input: ResearchAnaly
   const refs = output.findings.map((_, i) => `F${i + 1}`);
   try {
     const result = await generateStructured({
+      language: input.config.project.research_language,
       prompt: findingAuditPrompt,
       input: {
         findings: output.findings.map((f, i) => ({

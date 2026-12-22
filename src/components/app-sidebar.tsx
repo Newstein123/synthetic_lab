@@ -13,18 +13,19 @@ import {
   Sparkles,
   Users,
 } from "lucide-react";
+import { useMessages } from "@/i18n/client";
 import { cn } from "@/lib/utils";
 
 const NAV = [
-  { href: "/", label: "Overview", icon: LayoutDashboard },
-  { href: "/projects", label: "Projects", icon: FolderKanban },
-  { href: "/synthetic-users", label: "Synthetic Users", icon: Users },
-  { href: "/experiments", label: "Research Experiments", icon: FlaskConical },
-  { href: "/runs", label: "Simulation Runs", icon: PlayCircle },
-  { href: "/reports", label: "Reports", icon: FileText },
-  { href: "/decisions", label: "Decision Center", icon: ClipboardCheck },
-  { href: "/settings", label: "Settings", icon: Settings },
-];
+  { href: "/", key: "overview", icon: LayoutDashboard },
+  { href: "/projects", key: "projects", icon: FolderKanban },
+  { href: "/synthetic-users", key: "syntheticUsers", icon: Users },
+  { href: "/experiments", key: "experiments", icon: FlaskConical },
+  { href: "/runs", key: "runs", icon: PlayCircle },
+  { href: "/reports", key: "reports", icon: FileText },
+  { href: "/decisions", key: "decisions", icon: ClipboardCheck },
+  { href: "/settings", key: "settings", icon: Settings },
+] as const;
 
 export function AppSidebar({ footer }: { footer: React.ReactNode }) {
   return <SidebarFrame pathname={usePathname()} footer={footer} />;
@@ -47,6 +48,7 @@ export function SidebarContent({
   footer?: React.ReactNode;
   onNavigate?: () => void;
 }) {
+  const t = useMessages().shell;
   return (
     <>
       <Link href="/" onClick={onNavigate} className="flex h-16 items-center gap-2.5 px-5">
@@ -55,11 +57,11 @@ export function SidebarContent({
         </div>
         <div className="leading-tight">
           <div className="text-[15px] font-semibold text-foreground">SyntheticLab</div>
-          <div className="text-[11px] text-muted-foreground">Product research & simulation</div>
+          <div className="text-[11px] text-muted-foreground">{t.tagline}</div>
         </div>
       </Link>
-      <nav className="flex-1 space-y-0.5 px-3 py-3" aria-label="Main">
-        {NAV.map(({ href, label, icon: Icon }) => {
+      <nav className="flex-1 space-y-0.5 px-3 py-3" aria-label={t.mainNav}>
+        {NAV.map(({ href, key, icon: Icon }) => {
           const active = href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
           return (
             <Link
@@ -75,7 +77,7 @@ export function SidebarContent({
               )}
             >
               <Icon className={cn("size-4", active ? "text-primary" : "text-muted-foreground")} />
-              {label}
+              {t.nav[key]}
             </Link>
           );
         })}

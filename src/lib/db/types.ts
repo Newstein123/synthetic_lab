@@ -1,5 +1,5 @@
 import type { Tables } from "./database.types";
-import type { FindingType } from "@/lib/domain";
+import type { FindingType, ResearchLanguage } from "@/lib/domain";
 
 export type ProjectRow = Tables<"projects">;
 export type SyntheticUserRow = Tables<"synthetic_users">;
@@ -38,6 +38,8 @@ export interface ExperimentConfig {
     target_audience: string;
     problem_statement: string;
     product_stage: string;
+    /** Absent on runs created before research languages existed (English). */
+    research_language?: ResearchLanguage;
   };
   /** For usability tests, success_criteria is each task's completion condition. */
   questions: { id: string; position: number; text: string; success_criteria?: string | null }[];

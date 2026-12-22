@@ -102,6 +102,7 @@ export function generateReport(input: ReportGenerationInput, signal?: AbortSigna
   return generateStructured({
     prompt: reportGenerationPrompt,
     input,
+    language: input.config.project.research_language,
     schema: reportOutput,
     temperature: 0.3,
     signal,

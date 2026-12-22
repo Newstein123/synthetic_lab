@@ -1,5 +1,7 @@
 import type { ExperimentConfig, ResponseFlag } from "@/lib/db/types";
+import type { ResearchLanguage } from "@/lib/domain";
 import { findRepetitiveResponses } from "./diversity";
+import { storedText } from "./stored-text";
 
 export interface RuleResponse {
   id: string;
@@ -27,6 +29,7 @@ export interface RuleFinding {
  */
 export function ruleFindings(config: ExperimentConfig, responses: RuleResponse[]): RuleFinding[] {
   const findings: RuleFinding[] = [];
+  const t = storedText(config.project.research_language);
   const completed = responses.filter((r) => r.status === "completed" && r.response);
 
   for (const q of config.questions) {
@@ -35,9 +38,9 @@ export function ruleFindings(config: ExperimentConfig, responses: RuleResponse[]
     if (answers.length && lacking.length * 2 >= answers.length) {
       findings.push({
         type: "gap",
-        title: `Q${q.position + 1} could not be fully answered`,
-        observation: `${lacking.length} of ${answers.length} participants said they lacked information to answer "${q.text}". For example: ${lacking[0].missing_information}`,
-        recommendation: "Add the missing context (for example, a concept description, screenshots or price points) to the experiment and re-run it, or answer the question with real customers.",
+        title: t.gapTitle(q.position + 1),
+        observation: t.gapObservation(lacking.length, answers.length, q.text, lacking[0].missing_information!),
+        recommendation: t.gapRecommendation,
         importance: "medium",
         evidence_response_ids: lacking.map((r) => r.id),
       });
@@ -46,9 +49,9 @@ export function ruleFindings(config: ExperimentConfig, responses: RuleResponse[]
     if (failed.length) {
       findings.push({
         type: "gap",
-        title: `Q${q.position + 1} has failed simulations`,
-        observation: `${failed.length} simulation${failed.length === 1 ? "" : "s"} for this question failed after retries, so these perspectives are missing.`,
-        recommendation: "Re-run the experiment before relying on findings for this question.",
+        title: t.failedTitle(q.position + 1),
+        observation: t.failedObservation(failed.length),
+        recommendation: t.failedRecommendation,
         importance: "low",
         evidence_response_ids: failed.map((r) => r.id),
       });
@@ -62,9 +65,9 @@ export function ruleFindings(config: ExperimentConfig, responses: RuleResponse[]
     const ids = [...new Set(repetitive.flatMap((g) => g.responseIds))];
     findings.push({
       type: "data_quality",
-      title: "Some participants gave near-identical answers",
-      observation: `${repetitive.length} pair${repetitive.length === 1 ? "" : "s"} of responses to the same question are highly similar, so these personas may not represent distinct perspectives.`,
-      recommendation: "Review the personas involved and make their profiles more distinct before drawing conclusions.",
+      title: t.repetitiveTitle,
+      observation: t.repetitiveObservation(repetitive.length),
+      recommendation: t.repetitiveRecommendation,
       importance: "medium",
       evidence_response_ids: ids,
     });
@@ -76,9 +79,9 @@ export function ruleFindings(config: ExperimentConfig, responses: RuleResponse[]
   if (inconsistent.length) {
     findings.push({
       type: "data_quality",
-      title: "Some responses are inconsistent with their persona",
-      observation: `${inconsistent.length} response${inconsistent.length === 1 ? " was" : "s were"} flagged as out of character, self-contradictory or containing invented facts.`,
-      recommendation: "Treat findings that rely only on these responses with extra caution.",
+      title: t.inconsistentTitle,
+      observation: t.inconsistentObservation(inconsistent.length),
+      recommendation: t.inconsistentRecommendation,
       importance: "low",
       evidence_response_ids: inconsistent.map((r) => r.id),
     });
@@ -88,14 +91,15 @@ export function ruleFindings(config: ExperimentConfig, responses: RuleResponse[]
 }
 
 /** Marks responses that belong to a repetitive pair so the UI can show it per response. */
-export function repetitionFlags(responses: RuleResponse[]): Map<string, ResponseFlag> {
+export function repetitionFlags(responses: RuleResponse[], language?: ResearchLanguage): Map<string, ResponseFlag> {
+  const t = storedText(language);
   const completed = responses.filter((r) => r.status === "completed" && r.response);
   const out = new Map<string, ResponseFlag>();
   for (const g of findRepetitiveResponses(
     completed.map((r) => ({ id: r.id, questionKey: String(r.question_position), text: r.response! })),
   )) {
     for (const id of g.responseIds) {
-      out.set(id, { code: "repetitive", message: `Nearly identical to another participant's answer (${Math.round(g.score * 100)}% overlap)` });
+      out.set(id, { code: "repetitive", message: t.repetitiveFlag(Math.round(g.score * 100)) });
     }
   }
   return out;
@@ -137,6 +141,7 @@ const path = (u: string | null) => {
  */
 export function usabilityFindings(config: ExperimentConfig, attempts: AttemptSignal[], steps: StepSignal[]): RuleFinding[] {
   const findings: RuleFinding[] = [];
+  const t = storedText(config.project.research_language);
   const stepsOf = (id: string) => steps.filter((s) => s.response_id === id).sort((a, b) => a.step_index - b.step_index);
 
   for (const q of config.questions) {
@@ -145,9 +150,9 @@ export function usabilityFindings(config: ExperimentConfig, attempts: AttemptSig
     if (failed.length) {
       findings.push({
         type: "gap",
-        title: `Q${q.position + 1} task not completed by ${failed.length} of ${tries.length} participants`,
-        observation: `"${q.text}" was not completed by ${failed.map((f) => `${f.persona} (${f.task_outcome?.replace("_", " ")})`).join(", ")}.`,
-        recommendation: "Review the recorded steps and screenshots for these attempts to see where participants got stuck, then test the flow with real users.",
+        title: t.taskFailedTitle(q.position + 1, failed.length, tries.length),
+        observation: t.taskFailedObservation(q.text, failed.map((f) => `${f.persona} (${t.outcome(f.task_outcome ?? "")})`).join(", ")),
+        recommendation: t.taskFailedRecommendation,
         importance: failed.length * 2 >= tries.length ? "high" : "medium",
         evidence_response_ids: failed.map((f) => f.id),
       });
@@ -177,9 +182,9 @@ export function usabilityFindings(config: ExperimentConfig, attempts: AttemptSig
   const add = (ids: string[], title: string, observation: string, recommendation: string, importance: RuleFinding["importance"]) => {
     if (ids.length) findings.push({ type: "data_quality", title, observation, recommendation, importance, evidence_response_ids: ids });
   };
-  add(repeated, "Participants repeated the same click", `In ${repeated.length} task attempt(s) a participant clicked the same element 3+ times on the same page, which suggests the element did not respond as expected.`, "Check whether these controls give clear feedback when used.", "medium");
-  add(backtracked, "Participants navigated back and forth", `In ${backtracked.length} task attempt(s) a participant returned to a page they had just left, a common sign of unclear navigation.`, "Review the navigation labels on these pages.", "medium");
-  add(errored, "Interactions failed repeatedly", `In ${errored.length} task attempt(s) two or more actions failed or were rejected.`, "Look at the recorded errors for broken or hard-to-reach controls.", "low");
-  add(blocked, "Some actions were blocked or denied", `In ${blocked.length} task attempt(s) the safety policy blocked a navigation or a reviewer denied a risky action, so the task may not reflect the full flow.`, "Interpret these attempts with care.", "low");
+  add(repeated, t.repeatedTitle, t.repeatedObservation(repeated.length), t.repeatedRecommendation, "medium");
+  add(backtracked, t.backtrackTitle, t.backtrackObservation(backtracked.length), t.backtrackRecommendation, "medium");
+  add(errored, t.erroredTitle, t.erroredObservation(errored.length), t.erroredRecommendation, "low");
+  add(blocked, t.blockedTitle, t.blockedObservation(blocked.length), t.blockedRecommendation, "low");
   return findings;
 }

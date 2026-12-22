@@ -1,4 +1,7 @@
+"use client";
+
 import { ImageOff } from "lucide-react";
+import { useMessages } from "@/i18n/client";
 import { cn } from "@/lib/utils";
 
 export interface GalleryItem {
@@ -10,6 +13,7 @@ export interface GalleryItem {
 
 /** Read-only grid of screens shown to participants. URLs are short-lived signed URLs. */
 export function StimulusGallery({ items, className }: { items: GalleryItem[]; className?: string }) {
+  const t = useMessages().experiments;
   if (!items.length) return null;
   return (
     <ul className={cn("grid gap-3 sm:grid-cols-2 lg:grid-cols-3", className)}>
@@ -22,7 +26,7 @@ export function StimulusGallery({ items, className }: { items: GalleryItem[]; cl
             </a>
           ) : (
             <div className="flex aspect-video items-center justify-center bg-muted text-muted-foreground">
-              <ImageOff className="size-5" aria-label="Image unavailable" />
+              <ImageOff className="size-5" aria-label={t.imageUnavailable} />
             </div>
           )}
           <p className="px-3 py-2 text-xs">

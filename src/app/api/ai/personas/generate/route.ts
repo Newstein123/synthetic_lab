@@ -5,7 +5,7 @@ import { aiRateLimit } from "@/lib/rate-limit";
 import { findSimilarPersonas } from "@/lib/research/diversity";
 import { getProject } from "@/lib/repo/projects";
 import { listPersonas } from "@/lib/repo/personas";
-import { toProfile } from "@/lib/domain";
+import { toProfile, type ResearchLanguage } from "@/lib/domain";
 import { personaGenerateInput } from "@/lib/validation";
 
 /** Returns drafts for review; nothing is saved until the researcher confirms. */
@@ -25,6 +25,7 @@ export const POST = handler(async (req: Request) => {
     context: input.context,
     product: project,
     existing: existing.map((p) => ({ name: p.name, occupation: p.occupation })),
+    language: project.research_language as ResearchLanguage,
   });
   // Warn about drafts that overlap with personas the project already has.
   const all = [...existing.map(toProfile), ...result.data];

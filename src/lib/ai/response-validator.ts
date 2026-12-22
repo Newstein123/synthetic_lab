@@ -1,8 +1,9 @@
 import "server-only";
 import { z } from "zod";
 import type { ResponseFlag } from "@/lib/db/types";
-import type { PersonaProfile } from "@/lib/domain";
-import { coverage } from "@/lib/research/text";
+import type { PersonaProfile, ResearchLanguage } from "@/lib/domain";
+import { storedText } from "@/lib/research/stored-text";
+import { coverage, hasJapanese } from "@/lib/research/text";
 import { generateStructured, type InlineImage } from "./gemini-client";
 import { responseEvaluationPrompt, type ResponseEvaluationInput } from "./prompts/response-evaluation.v2";
 import type { SimulationOutput } from "./simulation-engine";
@@ -27,21 +28,24 @@ function profileText(p: PersonaProfile) {
  * Deterministic checks on a single validated simulation output. These never
  * reject the output; they attach flags that the UI and analysis surface.
  */
-export function checkResponse(output: SimulationOutput, persona: PersonaProfile): ResponseFlag[] {
+export function checkResponse(output: SimulationOutput, persona: PersonaProfile, language?: ResearchLanguage): ResponseFlag[] {
   const flags: ResponseFlag[] = [];
+  const t = storedText(language);
   const text = profileText(persona);
   const ungrounded = output.relevant_traits.filter((t) => coverage(t, text) < 0.34);
   if (ungrounded.length && ungrounded.length === output.relevant_traits.length) {
     flags.push({
       code: "ungrounded_traits",
-      message: `Cited traits are not in the persona profile: ${ungrounded.map((t) => `"${t}"`).join(", ")}`,
+      message: t.ungroundedFlag(ungrounded),
     });
   }
-  if (output.response.trim().split(/\s+/).length < 8) {
-    flags.push({ code: "too_short", message: "Response is very short and may not be informative." });
+  // Japanese has no spaces between words, so count characters instead.
+  const response = output.response.trim();
+  if (hasJapanese(response) ? response.replace(/\s/g, "").length < 20 : response.split(/\s+/).length < 8) {
+    flags.push({ code: "too_short", message: t.tooShortFlag });
   }
   if (output.missing_information) {
-    flags.push({ code: "missing_information", message: `Persona lacked information: ${output.missing_information}` });
+    flags.push({ code: "missing_information", message: t.missingInfoFlag(output.missing_information) });
   }
   return flags;
 }
@@ -64,6 +68,7 @@ export async function evaluatePersonaAnswers(input: ResponseEvaluationInput, ima
   const result = await generateStructured({
     prompt: responseEvaluationPrompt,
     input,
+    language: input.language,
     schema: evaluationOutput,
     temperature: 0.1,
     signal,

@@ -4,6 +4,7 @@ import {
   EXPERIMENT_TYPES,
   PRIORITIES,
   PRODUCT_STAGES,
+  RESEARCH_LANGUAGES,
   personaProfile,
 } from "@/lib/domain";
 
@@ -18,6 +19,7 @@ export const projectInput = z.object({
   target_audience: text(1000).default(""),
   problem_statement: text(4000).default(""),
   product_stage: z.enum(PRODUCT_STAGES).default("idea"),
+  research_language: z.enum(RESEARCH_LANGUAGES).default("en"),
   research_objectives: z.array(text(500).min(1)).max(10).default([]),
 });
 export const projectUpdate = projectInput.partial().extend({

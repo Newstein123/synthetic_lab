@@ -10,6 +10,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useLocale, useMessages } from "@/i18n/client";
+import { fmt } from "@/i18n/format";
 import { api, toastError } from "@/lib/api-client";
 import { formatDate } from "@/lib/format";
 import { TestSessionPanel, type TestSessionInfo } from "./test-session-panel";
@@ -31,15 +33,17 @@ export function TestTargetCard({
   target: TestTarget;
   session: TestSessionInfo | null;
 }) {
+  const t = useMessages().projects.testTarget;
+  const locale = useLocale();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const configured = Boolean(target.test_url && target.test_authorized_at);
 
   async function clear() {
-    if (!window.confirm("Remove the test website? Usability tests can't run until one is set again.")) return;
+    if (!window.confirm(t.removeConfirm)) return;
     try {
       await api(`/api/projects/${projectId}/test-target`, { method: "DELETE" });
-      toast.success("Test website removed");
+      toast.success(t.removed);
       router.refresh();
     } catch (err) {
       toastError(err);
@@ -50,27 +54,27 @@ export function TestTargetCard({
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <Globe className="size-4 text-muted-foreground" /> Website for usability tests
+          <Globe className="size-4 text-muted-foreground" /> {t.title}
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-3 text-sm">
         {configured ? (
           <>
             <p className="font-medium break-all">{target.test_url}</p>
-            <p className="text-xs text-muted-foreground">Allowed domains: {target.test_allowed_domains.join(", ")}</p>
+            <p className="text-xs text-muted-foreground">{fmt(t.allowedDomains, { domains: target.test_allowed_domains.join(", ") })}</p>
             <p className="flex items-start gap-1.5 text-xs text-emerald-700">
               <ShieldCheck className="mt-0.5 size-3.5 shrink-0" />
-              Authorization confirmed {formatDate(target.test_authorized_at)}. {target.test_authorization_note}
+              {fmt(t.authorized, { date: formatDate(target.test_authorized_at, locale) })} {target.test_authorization_note}
             </p>
             <div className="flex flex-wrap gap-2">
               <Link href={`/experiments/new?project=${projectId}&type=usability_test`} className={buttonVariants({ size: "sm" })}>
-                New usability test
+                {t.newUsabilityTest}
               </Link>
               <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
-                Change
+                {t.change}
               </Button>
               <Button size="sm" variant="ghost" onClick={clear}>
-                Remove
+                {t.remove}
               </Button>
             </div>
             <TestSessionPanel projectId={projectId} initial={session} />
@@ -78,11 +82,10 @@ export function TestTargetCard({
         ) : (
           <>
             <p className="text-muted-foreground">
-              Synthetic participants can use your real website in an isolated browser. Only websites you are authorized to
-              test can be used.
+              {t.intro}
             </p>
             <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
-              Set test website
+              {t.set}
             </Button>
           </>
         )}
@@ -95,6 +98,7 @@ export function TestTargetCard({
 }
 
 function TestTargetForm({ projectId, target, onDone }: { projectId: string; target: TestTarget; onDone: () => void }) {
+  const t = useMessages().projects.testTarget;
   const router = useRouter();
   const [url, setUrl] = useState(target.test_url ?? "");
   const [domains, setDomains] = useState(target.test_allowed_domains.join(", "));
@@ -121,7 +125,7 @@ function TestTargetForm({ projectId, target, onDone }: { projectId: string; targ
         method: "PUT",
         body: { test_url: url, test_allowed_domains: list, authorization_confirmed: confirmed },
       });
-      toast.success("Test website saved");
+      toast.success(t.saved);
       onDone();
       router.refresh();
     } catch (err) {
@@ -134,35 +138,33 @@ function TestTargetForm({ projectId, target, onDone }: { projectId: string; targ
   return (
     <form onSubmit={submit} className="space-y-4">
       <DialogHeader>
-        <DialogTitle>Website for usability tests</DialogTitle>
+        <DialogTitle>{t.title}</DialogTitle>
         <DialogDescription>
-          The browser can only visit these domains. Private networks and cloud metadata addresses are always blocked, and
-          every redirect is checked.
+          {t.formDescription}
         </DialogDescription>
       </DialogHeader>
       <div className="space-y-2">
-        <Label htmlFor="tt-url">Start URL</Label>
+        <Label htmlFor="tt-url">{t.startUrl}</Label>
         <Input id="tt-url" type="url" required value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://staging.example.com" />
       </div>
       <div className="space-y-2">
         <Label htmlFor="tt-domains">
-          Allowed domains <span className="font-normal text-muted-foreground">(comma separated; subdomains included)</span>
+          {t.domainsLabel} <span className="font-normal text-muted-foreground">{t.domainsHint}</span>
         </Label>
         <Input id="tt-domains" value={domains} onChange={(e) => setDomains(e.target.value)} placeholder={hostOf(url) || "example.com"} />
       </div>
       <label className="flex items-start gap-2 rounded-lg border bg-muted/40 p-3 text-sm">
         <input type="checkbox" className="mt-0.5 size-4 accent-primary" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
         <span>
-          I confirm I own this website or have permission to run automated tests against it. Tests use synthetic
-          identities only, never real customer credentials.
+          {t.confirm}
         </span>
       </label>
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
+          {t.cancel}
         </Button>
         <Button type="submit" disabled={busy || !confirmed}>
-          {busy && <Loader2 className="animate-spin" />} Save website
+          {busy && <Loader2 className="animate-spin" />} {t.save}
         </Button>
       </DialogFooter>
     </form>

@@ -35,6 +35,7 @@ export async function generatePersonas(input: PersonaGenerationInput) {
   const result = await generateStructured({
     prompt: personaGenerationPrompt,
     input,
+    language: input.language,
     schema: aiPersonaList,
     temperature: 0.9,
     check: (v) => {
@@ -53,6 +54,7 @@ export async function regeneratePersona(input: PersonaRegenerationInput) {
   const result = await generateStructured({
     prompt: personaRegenerationPrompt,
     input,
+    language: input.language,
     schema: aiPersona,
     temperature: 0.7,
     mock: (i) => ({

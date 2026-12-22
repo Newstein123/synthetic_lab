@@ -5,10 +5,12 @@ import { useRouter } from "next/navigation";
 import { FlaskRound, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { useMessages } from "@/i18n/client";
 import { api, toastError } from "@/lib/api-client";
 
 /** Seeds the labelled InvoicePro demo project for the current user. */
 export function LoadDemoButton({ variant = "default" }: { variant?: "default" | "outline" }) {
+  const t = useMessages().shell;
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   return (
@@ -19,7 +21,7 @@ export function LoadDemoButton({ variant = "default" }: { variant?: "default" | 
         setBusy(true);
         try {
           const { project } = await api<{ project: { id: string } }>("/api/demo", { method: "POST" });
-          toast.success("Demo project loaded. Everything in it is labelled as demo data.");
+          toast.success(t.demoLoaded);
           router.push(`/projects/${project.id}`);
           router.refresh();
         } catch (err) {
@@ -29,7 +31,7 @@ export function LoadDemoButton({ variant = "default" }: { variant?: "default" | 
         }
       }}
     >
-      {busy ? <Loader2 className="animate-spin" /> : <FlaskRound />} Load InvoicePro demo
+      {busy ? <Loader2 className="animate-spin" /> : <FlaskRound />} {t.loadDemo}
     </Button>
   );
 }

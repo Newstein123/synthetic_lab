@@ -1,4 +1,6 @@
-export function formatRelative(iso: string | null | undefined) {
+import type { Locale } from "@/i18n/config";
+
+export function formatRelative(iso: string | null | undefined, locale: Locale = "en") {
   if (!iso) return "—";
   const diff = Date.now() - new Date(iso).getTime();
   const abs = Math.abs(diff);
@@ -19,15 +21,15 @@ export function formatRelative(iso: string | null | undefined) {
     month: 2_629_800_000,
   };
   const [, unit] = units.find(([limit]) => abs < limit)!;
-  return new Intl.RelativeTimeFormat("en", { numeric: "auto" }).format(
+  return new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(
     -Math.round(diff / divisors[unit]),
     unit,
   );
 }
 
-export function formatDate(iso: string | null | undefined) {
+export function formatDate(iso: string | null | undefined, locale: Locale = "en") {
   if (!iso) return "—";
-  return new Date(iso).toLocaleString("en-US", {
+  return new Date(iso).toLocaleString(locale === "ja" ? "ja-JP" : "en-US", {
     month: "short",
     day: "numeric",
     hour: "numeric",
@@ -35,13 +37,14 @@ export function formatDate(iso: string | null | undefined) {
   });
 }
 
-export function formatDuration(ms: number | null | undefined) {
+export function formatDuration(ms: number | null | undefined, locale: Locale = "en") {
   if (ms == null || !Number.isFinite(ms)) return "—";
+  const [h, mi, se] = locale === "ja" ? ["時間", "分", "秒"] : ["h ", "m ", "s"];
   const s = Math.round(ms / 1000);
-  if (s < 60) return `${s}s`;
+  if (s < 60) return `${s}${se}`;
   const m = Math.floor(s / 60);
-  if (m < 60) return `${m}m ${s % 60}s`;
-  return `${Math.floor(m / 60)}h ${m % 60}m`;
+  if (m < 60) return `${m}${mi}${s % 60}${se}`;
+  return `${Math.floor(m / 60)}${h}${m % 60}${mi.trim()}`;
 }
 
 export function pct(n: number | null | undefined) {

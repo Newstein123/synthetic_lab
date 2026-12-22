@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useMessages } from "@/i18n/client";
+import { fmt } from "@/i18n/format";
 import { ApiError, api, toastError } from "@/lib/api-client";
 
 export interface StimulusItem {
@@ -21,6 +23,7 @@ const MAX_BYTES = 5 * 1024 * 1024;
 
 /** Upload and manage screenshots/mockups for a draft experiment. */
 export function StimuliPanel({ experimentId, stimuli }: { experimentId: string | null; stimuli: StimulusItem[] }) {
+  const t = useMessages().experiments;
   const router = useRouter();
   const fileRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
@@ -30,7 +33,7 @@ export function StimuliPanel({ experimentId, stimuli }: { experimentId: string |
   async function upload() {
     if (!experimentId || !file) return;
     if (file.size > MAX_BYTES) {
-      toast.error("Images must be 5 MB or smaller");
+      toast.error(t.imageTooLarge);
       return;
     }
     setBusy("upload");
@@ -40,8 +43,8 @@ export function StimuliPanel({ experimentId, stimuli }: { experimentId: string |
       form.set("caption", caption);
       const res = await fetch(`/api/experiments/${experimentId}/stimuli`, { method: "POST", body: form });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new ApiError(data.error ?? `Upload failed (${res.status})`, res.status);
-      toast.success("Screen added");
+      if (!res.ok) throw new ApiError(data.error ?? fmt(t.uploadFailed, { status: res.status }), res.status);
+      toast.success(t.screenAdded);
       setFile(null);
       setCaption("");
       if (fileRef.current) fileRef.current.value = "";
@@ -57,7 +60,7 @@ export function StimuliPanel({ experimentId, stimuli }: { experimentId: string |
     setBusy(id);
     try {
       await api(`/api/experiments/${experimentId}/stimuli/${id}`, { method: "DELETE" });
-      toast.success("Screen removed");
+      toast.success(t.screenRemoved);
       router.refresh();
     } catch (err) {
       toastError(err);
@@ -69,15 +72,14 @@ export function StimuliPanel({ experimentId, stimuli }: { experimentId: string |
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Screens and mockups</CardTitle>
+        <CardTitle>{t.stimuliTitle}</CardTitle>
         <CardDescription>
-          Optional. Upload screenshots or designs of your product. Participants see them with every question and can refer
-          to them as S1, S2… Reactions to static images are impressions, not observed usability behaviour.
+          {t.stimuliDescription}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         {!experimentId ? (
-          <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">Save the draft first, then add screens.</p>
+          <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">{t.saveDraftFirst}</p>
         ) : (
           <>
             {stimuli.length > 0 && (
@@ -93,7 +95,7 @@ export function StimuliPanel({ experimentId, stimuli }: { experimentId: string |
                         <span className="mr-1.5 font-mono font-semibold text-primary">S{i + 1}</span>
                         {s.caption}
                       </p>
-                      <Button type="button" size="icon-sm" variant="ghost" aria-label={`Remove S${i + 1}`} disabled={busy !== null} onClick={() => remove(s.id)}>
+                      <Button type="button" size="icon-sm" variant="ghost" aria-label={fmt(t.removeScreen, { ref: `S${i + 1}` })} disabled={busy !== null} onClick={() => remove(s.id)}>
                         {busy === s.id ? <Loader2 className="animate-spin" /> : <Trash2 className="text-destructive" />}
                       </Button>
                     </div>
@@ -104,7 +106,7 @@ export function StimuliPanel({ experimentId, stimuli }: { experimentId: string |
             {stimuli.length < MAX ? (
               <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
                 <div className="space-y-2">
-                  <Label htmlFor="stimulus-file">Image (PNG, JPEG or WebP, max 5 MB)</Label>
+                  <Label htmlFor="stimulus-file">{t.imageLabel}</Label>
                   <Input
                     ref={fileRef}
                     id="stimulus-file"
@@ -114,15 +116,15 @@ export function StimuliPanel({ experimentId, stimuli }: { experimentId: string |
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="stimulus-caption">What does this screen show?</Label>
-                  <Input id="stimulus-caption" maxLength={300} value={caption} onChange={(e) => setCaption(e.target.value)} placeholder="e.g. Pricing page" />
+                  <Label htmlFor="stimulus-caption">{t.captionLabel}</Label>
+                  <Input id="stimulus-caption" maxLength={300} value={caption} onChange={(e) => setCaption(e.target.value)} placeholder={t.captionPlaceholder} />
                 </div>
                 <Button type="button" variant="outline" onClick={upload} disabled={!file || !caption.trim() || busy !== null}>
-                  {busy === "upload" ? <Loader2 className="animate-spin" /> : <ImagePlus />} Add screen
+                  {busy === "upload" ? <Loader2 className="animate-spin" /> : <ImagePlus />} {t.addScreen}
                 </Button>
               </div>
             ) : (
-              <p className="text-xs text-muted-foreground">Maximum of {MAX} screens reached.</p>
+              <p className="text-xs text-muted-foreground">{fmt(t.maxScreens, { max: MAX })}</p>
             )}
           </>
         )}

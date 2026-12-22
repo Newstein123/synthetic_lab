@@ -14,7 +14,9 @@ import { NativeSelect } from "@/components/native-select";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, toastError } from "@/lib/api-client";
-import { DECISION_STATUS_LABELS, DECISION_STATUSES } from "@/lib/domain";
+import { useMessages } from "@/i18n/client";
+import { fmt } from "@/i18n/format";
+import { DECISION_STATUSES } from "@/lib/domain";
 
 export interface DecisionItem extends DecisionDraft {
   id: string;
@@ -32,6 +34,9 @@ export function DecisionBoard({
   projects: { id: string; name: string }[];
   defaultProjectId: string | null;
 }) {
+  const messages = useMessages();
+  const t = messages.decisions;
+  const statusLabels = messages.domain.decisionStatus;
   const router = useRouter();
   const [dialog, setDialog] = useState<DecisionDraft | null>(null);
   const [status, setStatus] = useState<string>("all");
@@ -40,7 +45,7 @@ export function DecisionBoard({
   async function updateStatus(id: string, next: string) {
     try {
       await api(`/api/decisions/${id}`, { method: "PATCH", body: { status: next } });
-      toast.success(`Marked ${DECISION_STATUS_LABELS[next as keyof typeof DECISION_STATUS_LABELS].toLowerCase()}`);
+      toast.success(fmt(t.marked, { status: statusLabels[next as keyof typeof statusLabels].toLowerCase() }));
       router.refresh();
     } catch (err) {
       toastError(err);
@@ -57,38 +62,38 @@ export function DecisionBoard({
     <>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2 text-sm">
-          <span className="text-muted-foreground">Status</span>
+          <span className="text-muted-foreground">{t.status}</span>
           <div className="w-44">
-            <NativeSelect value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Filter by status">
-              <option value="all">All ({decisions.length})</option>
+            <NativeSelect value={status} onChange={(e) => setStatus(e.target.value)} aria-label={t.filterByStatus}>
+              <option value="all">{fmt(t.all, { count: decisions.length })}</option>
               {DECISION_STATUSES.map((s) => (
                 <option key={s} value={s}>
-                  {DECISION_STATUS_LABELS[s]} ({decisions.filter((d) => d.status === s).length})
+                  {statusLabels[s]} ({decisions.filter((d) => d.status === s).length})
                 </option>
               ))}
             </NativeSelect>
           </div>
         </div>
         <Button onClick={() => setDialog(newDraft())} disabled={!projects.length}>
-          <Plus /> New decision
+          <Plus /> {t.newDecision}
         </Button>
       </div>
 
       {decisions.length === 0 ? (
         <EmptyState
           icon={ClipboardCheck}
-          title="No decisions yet"
-          description="Open a simulation run or report and use “Create decision” on a finding, or add one manually."
+          title={t.emptyTitle}
+          description={t.emptyDescription}
         />
       ) : (
         <div className="overflow-x-auto rounded-xl border bg-card">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Action</TableHead>
-                <TableHead>Supporting finding</TableHead>
-                <TableHead>Priority</TableHead>
-                <TableHead className="w-44">Status</TableHead>
+                <TableHead>{t.colAction}</TableHead>
+                <TableHead>{t.colFinding}</TableHead>
+                <TableHead>{t.colPriority}</TableHead>
+                <TableHead className="w-44">{t.colStatus}</TableHead>
                 <TableHead className="w-24" />
               </TableRow>
             </TableHeader>
@@ -103,7 +108,7 @@ export function DecisionBoard({
                     {d.description && <p className="mt-0.5 text-xs text-muted-foreground">{d.description}</p>}
                     {d.next_step && (
                       <p className="mt-1 text-xs">
-                        <span className="font-medium">Next step:</span> {d.next_step}
+                        <span className="font-medium">{t.nextStep}</span> {d.next_step}
                       </p>
                     )}
                     <p className="mt-1 text-[11px] text-muted-foreground">{d.project_name}</p>
@@ -114,27 +119,27 @@ export function DecisionBoard({
                         {d.finding.title}
                       </Link>
                     ) : (
-                      <span className="text-muted-foreground">Not linked</span>
+                      <span className="text-muted-foreground">{t.notLinked}</span>
                     )}
                   </TableCell>
                   <TableCell>
-                    <ImportanceBadge level={d.priority} />
+                    <ImportanceBadge level={d.priority} label={messages.reports.priorityShort[d.priority]} />
                   </TableCell>
                   <TableCell>
-                    <NativeSelect value={d.status} onChange={(e) => updateStatus(d.id, e.target.value)} aria-label={`Status of ${d.title}`}>
+                    <NativeSelect value={d.status} onChange={(e) => updateStatus(d.id, e.target.value)} aria-label={fmt(t.statusOf, { title: d.title })}>
                       {DECISION_STATUSES.map((s) => (
                         <option key={s} value={s}>
-                          {DECISION_STATUS_LABELS[s]}
+                          {statusLabels[s]}
                         </option>
                       ))}
                     </NativeSelect>
                   </TableCell>
                   <TableCell>
                     <div className="flex gap-1">
-                      <Button size="icon-sm" variant="outline" aria-label={`Edit ${d.title}`} onClick={() => setDialog(d)}>
+                      <Button size="icon-sm" variant="outline" aria-label={fmt(t.edit, { title: d.title })} onClick={() => setDialog(d)}>
                         <Pencil />
                       </Button>
-                      <DeleteButton size="icon-sm" url={`/api/decisions/${d.id}`} title="Delete this decision?" description={d.title} />
+                      <DeleteButton size="icon-sm" url={`/api/decisions/${d.id}`} title={t.deleteTitle} description={d.title} />
                     </div>
                   </TableCell>
                 </TableRow>

@@ -2,33 +2,36 @@ import Link from "next/link";
 import { RunStatusBadge } from "@/components/badges";
 import { DemoBadge, ProviderBadge } from "@/components/demo";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { EXPERIMENT_TYPE_INFO, type ExperimentType } from "@/lib/domain";
+import { fmt } from "@/i18n/format";
+import { getLocale, getMessages } from "@/i18n/server";
 import { formatDate, formatRelative } from "@/lib/format";
 import type { listExperiments } from "@/lib/repo/experiments";
 import type { listReports } from "@/lib/repo/reports";
 import type { listRuns } from "@/lib/repo/runs";
 
-const typeLabel = (t: string) => EXPERIMENT_TYPE_INFO[t as ExperimentType]?.label ?? t;
-
-export function ExperimentTable({
+export async function ExperimentTable({
   experiments,
   showProject = true,
 }: {
   experiments: Awaited<ReturnType<typeof listExperiments>>;
   showProject?: boolean;
 }) {
+  const messages = await getMessages();
+  const t = messages.shell.tables;
+  const types = messages.domain.experimentType;
+  const locale = await getLocale();
   return (
     <div className="overflow-x-auto rounded-xl border bg-card">
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>Experiment</TableHead>
-            {showProject && <TableHead>Project</TableHead>}
-            <TableHead>Type</TableHead>
-            <TableHead className="text-right">Questions</TableHead>
-            <TableHead className="text-right">Participants</TableHead>
-            <TableHead>Runs</TableHead>
-            <TableHead>Created</TableHead>
+            <TableHead>{t.experiment}</TableHead>
+            {showProject && <TableHead>{t.project}</TableHead>}
+            <TableHead>{t.type}</TableHead>
+            <TableHead className="text-right">{t.questions}</TableHead>
+            <TableHead className="text-right">{t.participants}</TableHead>
+            <TableHead>{t.runs}</TableHead>
+            <TableHead>{t.created}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -46,20 +49,20 @@ export function ExperimentTable({
                   </div>
                 </TableCell>
                 {showProject && <TableCell className="text-muted-foreground">{e.projects?.name}</TableCell>}
-                <TableCell className="whitespace-normal text-muted-foreground">{typeLabel(e.type)}</TableCell>
+                <TableCell className="whitespace-normal text-muted-foreground">{types[e.type as keyof typeof types]?.label ?? e.type}</TableCell>
                 <TableCell className="text-right tabular-nums">{e.experiment_questions?.[0]?.count ?? 0}</TableCell>
                 <TableCell className="text-right tabular-nums">{e.experiment_participants?.[0]?.count ?? 0}</TableCell>
                 <TableCell>
                   {latest ? (
                     <span className="flex items-center gap-2">
                       <RunStatusBadge status={latest.status} />
-                      <span className="text-xs text-muted-foreground">{runs.length} total</span>
+                      <span className="text-xs text-muted-foreground">{fmt(t.runsTotal, { count: runs.length })}</span>
                     </span>
                   ) : (
-                    <span className="text-xs text-muted-foreground">Draft, not run</span>
+                    <span className="text-xs text-muted-foreground">{t.draft}</span>
                   )}
                 </TableCell>
-                <TableCell className="text-muted-foreground">{formatRelative(e.created_at)}</TableCell>
+                <TableCell className="text-muted-foreground">{formatRelative(e.created_at, locale)}</TableCell>
               </TableRow>
             );
           })}
@@ -69,18 +72,20 @@ export function ExperimentTable({
   );
 }
 
-export function RunTable({ runs, showProject = true }: { runs: Awaited<ReturnType<typeof listRuns>>; showProject?: boolean }) {
+export async function RunTable({ runs, showProject = true }: { runs: Awaited<ReturnType<typeof listRuns>>; showProject?: boolean }) {
+  const t = (await getMessages()).shell.tables;
+  const locale = await getLocale();
   return (
     <div className="overflow-x-auto rounded-xl border bg-card">
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>Run</TableHead>
-            {showProject && <TableHead>Project</TableHead>}
-            <TableHead>Status</TableHead>
-            <TableHead className="text-right">Responses</TableHead>
-            <TableHead>Model</TableHead>
-            <TableHead>Started</TableHead>
+            <TableHead>{t.run}</TableHead>
+            {showProject && <TableHead>{t.project}</TableHead>}
+            <TableHead>{t.status}</TableHead>
+            <TableHead className="text-right">{t.responses}</TableHead>
+            <TableHead>{t.model}</TableHead>
+            <TableHead>{t.started}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -89,7 +94,7 @@ export function RunTable({ runs, showProject = true }: { runs: Awaited<ReturnTyp
               <TableCell className="min-w-56 whitespace-normal">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <Link href={`/runs/${r.id}`} className="font-medium hover:text-primary">
-                    {r.research_experiments?.name ?? "Experiment"} · #{r.run_number}
+                    {r.research_experiments?.name ?? t.experimentFallback} · #{r.run_number}
                   </Link>
                   <ProviderBadge provider={r.provider} />
                 </div>
@@ -100,10 +105,10 @@ export function RunTable({ runs, showProject = true }: { runs: Awaited<ReturnTyp
               </TableCell>
               <TableCell className="text-right tabular-nums">
                 {r.progress_done}/{r.progress_total}
-                {r.progress_failed > 0 && <span className="text-destructive"> ({r.progress_failed} failed)</span>}
+                {r.progress_failed > 0 && <span className="text-destructive"> {fmt(t.failedCount, { count: r.progress_failed })}</span>}
               </TableCell>
               <TableCell className="font-mono text-xs text-muted-foreground">{r.model}</TableCell>
-              <TableCell className="text-muted-foreground">{formatDate(r.started_at ?? r.created_at)}</TableCell>
+              <TableCell className="text-muted-foreground">{formatDate(r.started_at ?? r.created_at, locale)}</TableCell>
             </TableRow>
           ))}
         </TableBody>
@@ -112,16 +117,18 @@ export function RunTable({ runs, showProject = true }: { runs: Awaited<ReturnTyp
   );
 }
 
-export function ReportList({ reports }: { reports: Awaited<ReturnType<typeof listReports>> }) {
+export async function ReportList({ reports }: { reports: Awaited<ReturnType<typeof listReports>> }) {
+  const t = (await getMessages()).shell.tables;
+  const locale = await getLocale();
   return (
     <div className="overflow-x-auto rounded-xl border bg-card">
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>Report</TableHead>
-            <TableHead>Project</TableHead>
-            <TableHead>Generated by</TableHead>
-            <TableHead>Updated</TableHead>
+            <TableHead>{t.report}</TableHead>
+            <TableHead>{t.project}</TableHead>
+            <TableHead>{t.generatedBy}</TableHead>
+            <TableHead>{t.updated}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -137,7 +144,7 @@ export function ReportList({ reports }: { reports: Awaited<ReturnType<typeof lis
               </TableCell>
               <TableCell className="text-muted-foreground">{r.projects?.name}</TableCell>
               <TableCell className="font-mono text-xs text-muted-foreground">{r.model ?? r.generated_by}</TableCell>
-              <TableCell className="text-muted-foreground">{formatRelative(r.updated_at)}</TableCell>
+              <TableCell className="text-muted-foreground">{formatRelative(r.updated_at, locale)}</TableCell>
             </TableRow>
           ))}
         </TableBody>

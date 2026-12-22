@@ -3,6 +3,7 @@ import { AiUnavailableError } from "@/lib/ai/gemini-client";
 import { config } from "@/lib/config";
 import type { ExperimentConfig, ResponseRow, RunRow } from "@/lib/db/types";
 import { personaProfile, type PersonaProfile } from "@/lib/domain";
+import { storedText } from "@/lib/research/stored-text";
 import { analyzeRun } from "@/lib/research/run-worker";
 import { adminClient } from "@/lib/supabase/admin";
 import { loadTestSession } from "./login-recorder";
@@ -190,6 +191,7 @@ async function runTask(ctx: {
       session: ctx.session,
       persona: ctx.persona,
       objective: cfg.experiment.objective,
+      language: cfg.project.research_language,
       task: ctx.task,
       identity: ctx.identity,
       maxSteps: Math.min(cfg.target!.max_steps_per_task, config.limits.maxStepsPerTask),
@@ -231,11 +233,12 @@ async function runTask(ctx: {
   const { outcome, steps, finalThought, verifierNote, confusion } = attempt;
   const status = outcome === "cancelled" ? "failed" : "completed";
   const path = [...new Set(attempt.visited)].slice(0, 8).join(" → ");
+  const t = storedText(cfg.project.research_language);
   const narrative = [
-    `Outcome: ${outcome.replace("_", " ")} after ${steps} step${steps === 1 ? "" : "s"}${verifierNote ? ` (${verifierNote})` : ""}.`,
-    finalThought ? `Participant's final note: "${finalThought}"` : null,
-    confusion.length ? `Confusion noted: ${confusion.join(" | ")}` : null,
-    path ? `Pages visited: ${path}` : null,
+    t.attemptOutcome(outcome, steps, verifierNote),
+    finalThought ? t.finalNote(finalThought) : null,
+    confusion.length ? t.confusionNoted(confusion) : null,
+    path ? t.pagesVisited(path) : null,
   ]
     .filter(Boolean)
     .join("\n");

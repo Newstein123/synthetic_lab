@@ -1,17 +1,20 @@
+"use client";
+
+import { useMessages } from "@/i18n/client";
 import { cn } from "@/lib/utils";
 
-const OUTCOME: Record<string, { label: string; cls: string }> = {
-  completed: { label: "Completed", cls: "bg-emerald-100 text-emerald-700" },
-  failed: { label: "Failed", cls: "bg-rose-100 text-rose-700" },
-  gave_up: { label: "Gave up", cls: "bg-amber-100 text-amber-800" },
-  step_limit: { label: "Step limit", cls: "bg-amber-100 text-amber-800" },
-  cancelled: { label: "Cancelled", cls: "bg-slate-200 text-slate-700" },
+const OUTCOME_CLASS: Record<string, string> = {
+  completed: "bg-emerald-100 text-emerald-700",
+  failed: "bg-rose-100 text-rose-700",
+  gave_up: "bg-amber-100 text-amber-800",
+  step_limit: "bg-amber-100 text-amber-800",
+  cancelled: "bg-slate-200 text-slate-700",
 };
 
-/** Outcome of one usability task attempt. Server-safe. */
+/** Outcome of one usability task attempt. A Client Component so Server Components can render it too. */
 export function TaskOutcomeBadge({ outcome }: { outcome: string | null }) {
-  const o = outcome ? OUTCOME[outcome] : null;
-  if (!o) return null;
-  return <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", o.cls)}>{o.label}</span>;
+  const labels: Record<string, string> = useMessages().runs.outcome;
+  const cls = outcome ? OUTCOME_CLASS[outcome] : null;
+  if (!outcome || !cls) return null;
+  return <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", cls)}>{labels[outcome]}</span>;
 }
-

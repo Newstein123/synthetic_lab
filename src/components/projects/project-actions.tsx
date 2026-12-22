@@ -7,10 +7,13 @@ import { toast } from "sonner";
 import { DeleteButton } from "@/components/delete-button";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useMessages } from "@/i18n/client";
+import { fmt } from "@/i18n/format";
 import { api, toastError } from "@/lib/api-client";
 import { ProjectForm, type ProjectValues } from "./project-form";
 
 export function ProjectActions({ project }: { project: ProjectValues & { id: string; status: string } }) {
+  const t = useMessages().projects.actions;
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const archived = project.status === "archived";
@@ -18,7 +21,7 @@ export function ProjectActions({ project }: { project: ProjectValues & { id: str
   async function toggleArchive() {
     try {
       await api(`/api/projects/${project.id}`, { method: "PATCH", body: { status: archived ? "active" : "archived" } });
-      toast.success(archived ? "Project restored" : "Project archived");
+      toast.success(archived ? t.restoredToast : t.archivedToast);
       router.refresh();
     } catch (err) {
       toastError(err);
@@ -28,24 +31,24 @@ export function ProjectActions({ project }: { project: ProjectValues & { id: str
   return (
     <>
       <Button variant="outline" onClick={() => setEditing(true)}>
-        <Pencil /> Edit
+        <Pencil /> {t.edit}
       </Button>
       <Button variant="outline" onClick={toggleArchive}>
-        {archived ? <ArchiveRestore /> : <Archive />} {archived ? "Restore" : "Archive"}
+        {archived ? <ArchiveRestore /> : <Archive />} {archived ? t.restore : t.archive}
       </Button>
       {archived && (
         <DeleteButton
           url={`/api/projects/${project.id}`}
-          title={`Delete ${project.name}?`}
-          description="This permanently deletes the project with all its synthetic users, experiments, runs, reports and decisions."
+          title={fmt(t.deleteTitle, { name: project.name })}
+          description={t.deleteDescription}
           redirectTo="/projects"
         />
       )}
       <Dialog open={editing} onOpenChange={setEditing}>
         <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Edit project</DialogTitle>
-            <DialogDescription>Changes apply to future experiments. Past runs keep the context they used.</DialogDescription>
+            <DialogTitle>{t.editTitle}</DialogTitle>
+            <DialogDescription>{t.editDescription}</DialogDescription>
           </DialogHeader>
           {editing && <ProjectForm project={project} onSaved={() => setEditing(false)} onCancel={() => setEditing(false)} />}
         </DialogContent>

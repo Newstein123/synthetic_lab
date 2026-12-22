@@ -8,10 +8,14 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { authErrorMessage } from "@/i18n/auth-errors";
+import { useMessages } from "@/i18n/client";
+import { fmt } from "@/i18n/format";
 import { createClient } from "@/lib/supabase/browser";
 
 /** Step 1: emails a reset link. The link signs the user in and opens /reset-password. */
 export function ForgotPasswordForm() {
+  const t = useMessages().auth;
   const params = useSearchParams();
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
@@ -27,7 +31,7 @@ export function ForgotPasswordForm() {
     });
     setBusy(false);
     if (error) {
-      setError(error.message);
+      setError(authErrorMessage(t, error.message, error.status));
       return;
     }
     // Same message whether or not the account exists, so the form can't be used to look up emails.
@@ -37,11 +41,11 @@ export function ForgotPasswordForm() {
   return (
     <form onSubmit={submit} className="space-y-5">
       <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Reset your password</h1>
-        <p className="text-sm text-muted-foreground">We’ll email you a link to choose a new one.</p>
+        <h1 className="text-2xl font-semibold tracking-tight">{t.resetHeading}</h1>
+        <p className="text-sm text-muted-foreground">{t.resetSubtitle}</p>
       </div>
       <div className="space-y-2">
-        <Label htmlFor="email">Email</Label>
+        <Label htmlFor="email">{t.email}</Label>
         <Input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
       </div>
       {error && (
@@ -51,17 +55,17 @@ export function ForgotPasswordForm() {
       )}
       {sent && (
         <p className="rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
-          If an account exists for {email}, a reset link is on its way. Open it in this browser.
+          {fmt(t.resetSent, { email })}
         </p>
       )}
       <Button type="submit" className="w-full" disabled={busy}>
         {busy && <Loader2 className="animate-spin" />}
-        Send reset link
+        {t.sendResetLink}
       </Button>
       <p className="text-center text-sm text-muted-foreground">
-        Remembered it?{" "}
+        {t.remembered}{" "}
         <Link href="/login" className="font-medium text-primary hover:underline">
-          Sign in
+          {t.signIn}
         </Link>
       </p>
     </form>
@@ -70,6 +74,7 @@ export function ForgotPasswordForm() {
 
 /** Step 2: sets a new password for the signed-in user (signed in by the reset link). */
 export function NewPasswordForm() {
+  const t = useMessages().auth;
   const router = useRouter();
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -79,7 +84,7 @@ export function NewPasswordForm() {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (password !== confirm) {
-      setError("The passwords don’t match.");
+      setError(t.passwordsDontMatch);
       return;
     }
     setBusy(true);
@@ -87,10 +92,10 @@ export function NewPasswordForm() {
     const { error } = await createClient().auth.updateUser({ password });
     setBusy(false);
     if (error) {
-      setError(error.message);
+      setError(authErrorMessage(t, error.message, error.status));
       return;
     }
-    toast.success("Password updated");
+    toast.success(t.passwordUpdated);
     router.replace("/");
     router.refresh();
   }
@@ -98,11 +103,11 @@ export function NewPasswordForm() {
   return (
     <form onSubmit={submit} className="space-y-5">
       <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Choose a new password</h1>
-        <p className="text-sm text-muted-foreground">You’ll stay signed in on this device.</p>
+        <h1 className="text-2xl font-semibold tracking-tight">{t.newPasswordTitle}</h1>
+        <p className="text-sm text-muted-foreground">{t.newPasswordSubtitle}</p>
       </div>
       <div className="space-y-2">
-        <Label htmlFor="password">New password</Label>
+        <Label htmlFor="password">{t.newPassword}</Label>
         <Input
           id="password"
           type="password"
@@ -112,10 +117,10 @@ export function NewPasswordForm() {
           onChange={(e) => setPassword(e.target.value)}
           autoComplete="new-password"
         />
-        <p className="text-xs text-muted-foreground">At least 8 characters.</p>
+        <p className="text-xs text-muted-foreground">{t.passwordHint}</p>
       </div>
       <div className="space-y-2">
-        <Label htmlFor="confirm">Confirm new password</Label>
+        <Label htmlFor="confirm">{t.confirmPassword}</Label>
         <Input
           id="confirm"
           type="password"
@@ -133,7 +138,7 @@ export function NewPasswordForm() {
       )}
       <Button type="submit" className="w-full" disabled={busy}>
         {busy && <Loader2 className="animate-spin" />}
-        Save new password
+        {t.saveNewPassword}
       </Button>
     </form>
   );

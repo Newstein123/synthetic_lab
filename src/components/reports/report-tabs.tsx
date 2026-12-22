@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useMessages } from "@/i18n/client";
 import { cn } from "@/lib/utils";
 
 export interface ReportTab {
@@ -16,12 +17,13 @@ export interface ReportTab {
  * and links to "#finding-<id>" open the Evidence tab at that finding.
  */
 export function ReportTabs({ tabs, evidenceTab = "evidence" }: { tabs: ReportTab[]; evidenceTab?: string }) {
+  const t = useMessages().reports;
   const [active, setActive] = useState(tabs[0]?.id);
 
   useEffect(() => {
     const apply = () => {
       const hash = decodeURIComponent(window.location.hash.slice(1));
-      if (hash.startsWith("tab-") && tabs.some((t) => t.id === hash.slice(4))) {
+      if (hash.startsWith("tab-") && tabs.some((tab) => tab.id === hash.slice(4))) {
         setActive(hash.slice(4));
         window.scrollTo({ top: 0, behavior: "smooth" });
       } else if (hash.startsWith("finding-")) {
@@ -47,35 +49,35 @@ export function ReportTabs({ tabs, evidenceTab = "evidence" }: { tabs: ReportTab
   return (
     <div>
       <nav
-        aria-label="Report sections"
+        aria-label={t.sectionsNav}
         className="sticky top-0 z-10 -mx-4 mb-6 overflow-x-auto border-b bg-background/95 px-4 backdrop-blur lg:top-0 print:hidden"
       >
         <div className="flex gap-1" role="tablist">
-          {tabs.map((t) => (
+          {tabs.map((tab) => (
             <button
-              key={t.id}
+              key={tab.id}
               type="button"
               role="tab"
-              aria-selected={active === t.id}
+              aria-selected={active === tab.id}
               onClick={() => {
-                setActive(t.id);
-                history.replaceState(null, "", `#tab-${t.id}`);
+                setActive(tab.id);
+                history.replaceState(null, "", `#tab-${tab.id}`);
               }}
               className={cn(
                 "shrink-0 border-b-2 px-3 py-3 text-sm font-medium whitespace-nowrap transition-colors",
-                active === t.id ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
+                active === tab.id ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
               )}
             >
-              {t.label}
-              {t.count !== undefined && <span className="ml-1.5 rounded-full bg-muted px-1.5 text-xs">{t.count}</span>}
+              {tab.label}
+              {tab.count !== undefined && <span className="ml-1.5 rounded-full bg-muted px-1.5 text-xs">{tab.count}</span>}
             </button>
           ))}
         </div>
       </nav>
-      {tabs.map((t) => (
-        <section key={t.id} role="tabpanel" aria-label={t.label} className={cn("space-y-6 print:mb-10 print:block", active !== t.id && "hidden")}>
-          <h2 className="hidden text-xl font-semibold print:block">{t.label}</h2>
-          {t.content}
+      {tabs.map((tab) => (
+        <section key={tab.id} role="tabpanel" aria-label={tab.label} className={cn("space-y-6 print:mb-10 print:block", active !== tab.id && "hidden")}>
+          <h2 className="hidden text-xl font-semibold print:block">{tab.label}</h2>
+          {tab.content}
         </section>
       ))}
     </div>

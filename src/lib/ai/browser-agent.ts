@@ -22,6 +22,7 @@ export function planNextAction(input: PlannerInput, screenshot: Buffer, signal?:
   return generateStructured({
     prompt: browserPlannerPrompt,
     input,
+    language: input.language,
     schema: plannerOutput,
     temperature: 0.3,
     timeoutMs: 45_000,

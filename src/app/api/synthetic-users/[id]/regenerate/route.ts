@@ -1,6 +1,6 @@
 import { regeneratePersona } from "@/lib/ai/persona-generator";
 import { requireApiSession } from "@/lib/auth";
-import { toProfile } from "@/lib/domain";
+import { toProfile, type ResearchLanguage } from "@/lib/domain";
 import { handler, json, readJson } from "@/lib/http";
 import { aiRateLimit } from "@/lib/rate-limit";
 import { getProject } from "@/lib/repo/projects";
@@ -26,6 +26,7 @@ export const POST = handler(async (req: Request, ctx: RouteContext<"/api/synthet
     instruction,
     product: project,
     others: others.filter((o) => o.id !== id).map((o) => ({ name: o.name, occupation: o.occupation })),
+    language: project.research_language as ResearchLanguage,
   });
   return json({ draft: result.data, model: result.model, prompt_version: result.promptVersion, provider: result.provider });
 });

@@ -1,11 +1,13 @@
 import type { PromptSpec } from "@/lib/ai/gemini-client";
-import type { PersonaProfile } from "@/lib/domain";
+import type { PersonaProfile, ResearchLanguage } from "@/lib/domain";
 
 export interface ResponseEvaluationInput {
   persona: PersonaProfile;
   answers: { ref: string; question: string; response: string }[];
   /** Screens the participant saw (attached as images in this order). */
   stimuli: { ref: string; caption: string }[];
+  /** Language for human-readable output; default English. */
+  language?: ResearchLanguage;
 }
 
 // v2: knows which screens the participant saw, so details visible on them are not "invented".

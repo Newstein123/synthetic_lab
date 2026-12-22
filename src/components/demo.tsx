@@ -1,8 +1,12 @@
+"use client";
+
 import { Bot, FlaskRound, Info } from "lucide-react";
+import { useMessages } from "@/i18n/client";
 import { cn } from "@/lib/utils";
 
 /** Marks seeded or mock-provider content so it is never mistaken for real Gemini output. */
-export function DemoBadge({ className, label = "Demo data" }: { className?: string; label?: string }) {
+export function DemoBadge({ className, label }: { className?: string; label?: string }) {
+  const t = useMessages().shell;
   return (
     <span
       className={cn(
@@ -10,15 +14,16 @@ export function DemoBadge({ className, label = "Demo data" }: { className?: stri
         className,
       )}
     >
-      <FlaskRound className="size-3" /> {label}
+      <FlaskRound className="size-3" /> {label ?? t.demoData}
     </span>
   );
 }
 
 /** Badge for a run, finding or report based on where its AI output came from. */
 export function ProviderBadge({ provider, className }: { provider: string | null | undefined; className?: string }) {
-  if (provider === "demo") return <DemoBadge className={className} label="Demo data" />;
-  if (provider === "mock") return <DemoBadge className={className} label="Mock AI" />;
+  const t = useMessages().shell;
+  if (provider === "demo") return <DemoBadge className={className} label={t.demoData} />;
+  if (provider === "mock") return <DemoBadge className={className} label={t.mockAi} />;
   return null;
 }
 
@@ -33,6 +38,7 @@ export function DemoBanner({ children }: { children: React.ReactNode }) {
 
 /** Persistent reminder that results come from AI-generated participants. */
 export function SyntheticNotice({ className, children }: { className?: string; children?: React.ReactNode }) {
+  const t = useMessages().shell.syntheticNotice;
   return (
     <div
       className={cn(
@@ -44,9 +50,7 @@ export function SyntheticNotice({ className, children }: { className?: string; c
       <div>
         {children ?? (
           <>
-            <strong className="font-semibold">Synthetic research, not verified customer evidence.</strong> These results
-            come from AI-generated participants. Use them to decide what to validate with real customers, not as proof of
-            demand or willingness to pay.
+            <strong className="font-semibold">{t.title}</strong> {t.body}
           </>
         )}
       </div>

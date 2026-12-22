@@ -3,6 +3,8 @@ import { SourceBadge, SyntheticBadge } from "@/components/badges";
 import { DemoBadge } from "@/components/demo";
 import { PersonaAvatar } from "@/components/persona-avatar";
 import { Card } from "@/components/ui/card";
+import { useMessages } from "@/i18n/client";
+import { fmt } from "@/i18n/format";
 import type { PersonaProfile } from "@/lib/domain";
 import { cn } from "@/lib/utils";
 
@@ -12,6 +14,17 @@ export type PersonaLike = PersonaProfile & {
   source?: string;
   is_demo?: boolean;
 };
+
+/**
+ * Localizes a similarity reason from findSimilarPersonas (src/lib/research/diversity.ts), which is produced in English.
+ * Unknown reasons are returned unchanged.
+ */
+export function similarityReason(t: { reasonShare: string; reasonIdentical: string }, reason: string) {
+  const share = /^share (\d+)% of their motivations, pain points and preferences$/.exec(reason);
+  if (share) return fmt(t.reasonShare, { percent: share[1] });
+  if (reason === "have identical experience, technical knowledge and budget sensitivity, with overlapping motivations") return t.reasonIdentical;
+  return reason;
+}
 
 function Level({ label, value }: { label: string; value: string }) {
   return (
@@ -37,6 +50,9 @@ export function PersonaCard({
   selected?: boolean;
   onToggle?: () => void;
 }) {
+  const messages = useMessages();
+  const t = messages.personas;
+  const d = messages.domain;
   const body = (
     <Card
       className={cn(
@@ -51,12 +67,12 @@ export function PersonaCard({
         <div className="min-w-0 flex-1">
           <h3 className="truncate font-semibold">{persona.name}</h3>
           <p className="truncate text-sm text-muted-foreground">
-            {persona.occupation || "Occupation not set"}
+            {persona.occupation || t.occupationNotSet}
             {persona.age_range && ` · ${persona.age_range}`}
           </p>
         </div>
         {selectable && (
-          <input type="checkbox" checked={selected} readOnly aria-label={`Select ${persona.name}`} className="mt-1 size-4 accent-primary" />
+          <input type="checkbox" checked={selected} readOnly aria-label={fmt(t.selectPersona, { name: persona.name })} className="mt-1 size-4 accent-primary" />
         )}
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
@@ -67,17 +83,17 @@ export function PersonaCard({
         )}
       </div>
       <div className="grid grid-cols-3 gap-1.5">
-        <Level label="Experience" value={persona.experience_level} />
-        <Level label="Tech" value={persona.technical_knowledge} />
-        <Level label="Budget sens." value={persona.budget_sensitivity} />
+        <Level label={t.experienceShort} value={d.experienceLevel[persona.experience_level] ?? persona.experience_level} />
+        <Level label={t.techShort} value={d.level[persona.technical_knowledge] ?? persona.technical_knowledge} />
+        <Level label={t.budgetShort} value={d.level[persona.budget_sensitivity] ?? persona.budget_sensitivity} />
       </div>
       {persona.background && <p className="line-clamp-3 text-sm text-muted-foreground">{persona.background}</p>}
       <dl className="space-y-2 text-sm">
         {(
           [
-            ["Motivations", persona.motivations],
-            ["Pain points", persona.pain_points],
-            ["Decision factors", persona.decision_factors],
+            [t.motivations, persona.motivations],
+            [t.painPoints, persona.pain_points],
+            [t.decisionFactors, persona.decision_factors],
           ] as const
         ).map(([label, items]) =>
           items.length ? (

@@ -163,14 +163,14 @@ isOneToOne: false
                   ]
                 },"projects": {
                   Row: {
-                    "created_at": string,"description": string,"id": string,"industry": string,"is_demo": boolean,"name": string,"owner_id": string,"problem_statement": string,"product_stage": string,"research_objectives": (string)[],"status": string,"target_audience": string,"target_market": string,"test_allowed_domains": (string)[],"test_authorization_note": string,"test_authorized_at": string | null,"test_url": string | null,"updated_at": string
+                    "created_at": string,"description": string,"id": string,"industry": string,"is_demo": boolean,"name": string,"owner_id": string,"problem_statement": string,"product_stage": string,"research_language": string,"research_objectives": (string)[],"status": string,"target_audience": string,"target_market": string,"test_allowed_domains": (string)[],"test_authorization_note": string,"test_authorized_at": string | null,"test_url": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"description"?: string,"id"?: string,"industry"?: string,"is_demo"?: boolean,"name": string,"owner_id"?: string,"problem_statement"?: string,"product_stage"?: string,"research_objectives"?: (string)[],"status"?: string,"target_audience"?: string,"target_market"?: string,"test_allowed_domains"?: (string)[],"test_authorization_note"?: string,"test_authorized_at"?: string | null,"test_url"?: string | null,"updated_at"?: string
+                    "created_at"?: string,"description"?: string,"id"?: string,"industry"?: string,"is_demo"?: boolean,"name": string,"owner_id"?: string,"problem_statement"?: string,"product_stage"?: string,"research_language"?: string,"research_objectives"?: (string)[],"status"?: string,"target_audience"?: string,"target_market"?: string,"test_allowed_domains"?: (string)[],"test_authorization_note"?: string,"test_authorized_at"?: string | null,"test_url"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "created_at"?: string,"description"?: string,"id"?: string,"industry"?: string,"is_demo"?: boolean,"name"?: string,"owner_id"?: string,"problem_statement"?: string,"product_stage"?: string,"research_objectives"?: (string)[],"status"?: string,"target_audience"?: string,"target_market"?: string,"test_allowed_domains"?: (string)[],"test_authorization_note"?: string,"test_authorized_at"?: string | null,"test_url"?: string | null,"updated_at"?: string
+                    "created_at"?: string,"description"?: string,"id"?: string,"industry"?: string,"is_demo"?: boolean,"name"?: string,"owner_id"?: string,"problem_statement"?: string,"product_stage"?: string,"research_language"?: string,"research_objectives"?: (string)[],"status"?: string,"target_audience"?: string,"target_market"?: string,"test_allowed_domains"?: (string)[],"test_authorization_note"?: string,"test_authorized_at"?: string | null,"test_url"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     

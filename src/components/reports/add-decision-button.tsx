@@ -5,7 +5,9 @@ import Link from "next/link";
 import { Check, ClipboardPlus } from "lucide-react";
 import { DecisionDialog, type DecisionDraft } from "@/components/decision-dialog";
 import { Button } from "@/components/ui/button";
-import { DECISION_STATUS_LABELS, type DECISION_STATUSES } from "@/lib/domain";
+import { useMessages } from "@/i18n/client";
+import { fmt } from "@/i18n/format";
+import type { DECISION_STATUSES } from "@/lib/domain";
 
 /**
  * Turns a report item (recommended action or validation step) into a Decision Center action,
@@ -20,6 +22,8 @@ export function AddDecisionButton({
   findingTitle?: string;
   tracked?: (typeof DECISION_STATUSES)[number];
 }) {
+  const messages = useMessages();
+  const t = messages.reports;
   const [open, setOpen] = useState(false);
   if (tracked) {
     return (
@@ -27,14 +31,14 @@ export function AddDecisionButton({
         href={`/decisions?project=${draft.project_id}`}
         className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-800 hover:underline print:hidden"
       >
-        <Check className="size-3" /> In Decision Center · {DECISION_STATUS_LABELS[tracked]}
+        <Check className="size-3" /> {fmt(t.inDecisionCenter, { status: messages.domain.decisionStatus[tracked] })}
       </Link>
     );
   }
   return (
     <>
       <Button type="button" size="xs" variant="outline" className="print:hidden" onClick={() => setOpen(true)}>
-        <ClipboardPlus /> Add to Decision Center
+        <ClipboardPlus /> {t.addToDecisionCenter}
       </Button>
       <DecisionDialog open={open} onOpenChange={setOpen} draft={draft} findingTitle={findingTitle} />
     </>

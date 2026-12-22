@@ -5,6 +5,8 @@ import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { describeStep, type StepView } from "@/components/runs/usability";
 import { TaskOutcomeBadge } from "@/components/runs/task-outcome-badge";
 import { Button } from "@/components/ui/button";
+import { useMessages } from "@/i18n/client";
+import { fmt, plural } from "@/i18n/format";
 import type { ResponseRow } from "@/lib/db/types";
 import { cn } from "@/lib/utils";
 
@@ -28,6 +30,8 @@ export function AttemptScreens({
   responses: ResponseRow[];
   steps: StepView[];
 }) {
+  const messages = useMessages();
+  const t = messages.reports;
   const [open, setOpen] = useState<{ responseId: string; index: number } | null>(null);
 
   const stepsOf = (id: string) => steps.filter((s) => s.response_id === id && s.screenshot_url).sort((a, b) => a.step_index - b.step_index);
@@ -49,14 +53,14 @@ export function AttemptScreens({
 
   return (
     <div className="space-y-5">
-      {tasks.map((t) => (
-        <div key={t.position} className="space-y-2 print:break-inside-avoid">
+      {tasks.map((task) => (
+        <div key={task.position} className="space-y-2 print:break-inside-avoid">
           <p className="text-sm font-medium">
-            Task {t.position + 1}. <span className="font-normal text-muted-foreground">{t.text}</span>
+            {fmt(t.taskHeading, { n: task.position + 1 })} <span className="font-normal text-muted-foreground">{task.text}</span>
           </p>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {participants.map((p) => {
-              const r = responses.find((x) => x.question_position === t.position && x.persona_snapshot_id === p.snapshot_id);
+              const r = responses.find((x) => x.question_position === task.position && x.persona_snapshot_id === p.snapshot_id);
               if (!r) return null;
               const list = stepsOf(r.id);
               const last = list.at(-1);
@@ -67,19 +71,20 @@ export function AttemptScreens({
                       type="button"
                       className="block w-full bg-muted"
                       onClick={() => setOpen({ responseId: r.id, index: list.length - 1 })}
-                      aria-label={`View ${p.name}'s steps on task ${t.position + 1}`}
+                      aria-label={fmt(t.viewSteps, { name: p.name, n: task.position + 1 })}
                     >
                       {/* eslint-disable-next-line @next/next/no-img-element -- private signed URL */}
                       <img src={last.screenshot_url!} alt="" className="aspect-[16/10] w-full object-cover object-top" />
                     </button>
                   ) : (
-                    <div className="flex aspect-[16/10] items-center justify-center bg-muted text-xs text-muted-foreground">No screenshot</div>
+                    <div className="flex aspect-[16/10] items-center justify-center bg-muted text-xs text-muted-foreground">{t.noScreenshot}</div>
                   )}
                   <figcaption className="flex flex-wrap items-center gap-1.5 p-2.5 text-xs">
                     <span className="text-sm font-medium">{p.name}</span>
                     <TaskOutcomeBadge outcome={r.task_outcome} />
                     <span className="ml-auto text-muted-foreground">
-                      {r.steps_taken} steps{list.length > 0 && ` · ${list.length} screens`}
+                      {plural(t.steps, r.steps_taken)}
+                      {list.length > 0 && plural(t.screens, list.length)}
                     </span>
                   </figcaption>
                 </figure>
@@ -94,36 +99,36 @@ export function AttemptScreens({
           <div
             role="dialog"
             aria-modal="true"
-            aria-label={`${names.get(current.persona_snapshot_id)}, task ${current.question_position + 1}`}
+            aria-label={fmt(t.dialogLabel, { name: names.get(current.persona_snapshot_id) ?? "", n: current.question_position + 1 })}
             className="flex max-h-full w-full max-w-6xl flex-col overflow-hidden rounded-xl bg-card shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="min-h-0 flex-1 overflow-auto bg-muted">
               {/* eslint-disable-next-line @next/next/no-img-element -- private signed URL */}
-              <img src={shot.screenshot_url!} alt={`Step ${shot.step_index + 1}`} className="h-auto w-full object-contain" />
+              <img src={shot.screenshot_url!} alt={fmt(t.stepAlt, { n: shot.step_index + 1 })} className="h-auto w-full object-contain" />
             </div>
             <div className="flex items-start gap-3 border-t p-3 text-sm">
               <div className="min-w-0 flex-1 space-y-1">
                 <p className="flex flex-wrap items-center gap-1.5 font-medium">
                   {names.get(current.persona_snapshot_id)}
                   <span className="font-normal text-muted-foreground">
-                    · Task {current.question_position + 1} · screen {open.index + 1} of {shots.length}
+                    {fmt(t.screenOf, { task: current.question_position + 1, n: open.index + 1, total: shots.length })}
                   </span>
                   <TaskOutcomeBadge outcome={current.task_outcome} />
                 </p>
                 <p>
-                  <span className="font-mono text-xs text-muted-foreground">#{shot.step_index + 1}</span> {describeStep(shot)}
-                  {shot.outcome !== "success" && <span className="text-amber-700"> · {shot.outcome.replace("_", " ")}</span>}
+                  <span className="font-mono text-xs text-muted-foreground">#{shot.step_index + 1}</span> {describeStep(shot, messages.runs)}
+                  {shot.outcome !== "success" && <span className="text-amber-700"> · {t.stepOutcome[shot.outcome] ?? shot.outcome.replace("_", " ")}</span>}
                 </p>
                 {shot.ai_thought && <p className="text-muted-foreground">&ldquo;{shot.ai_thought}&rdquo;</p>}
-                {shot.ai_confusion && <p className="text-amber-800">Confusion: {shot.ai_confusion}</p>}
+                {shot.ai_confusion && <p className="text-amber-800">{fmt(t.confusion, { text: shot.ai_confusion })}</p>}
               </div>
               <div className="flex shrink-0 gap-1">
                 <Button
                   type="button"
                   variant="outline"
                   size="icon"
-                  aria-label="Previous screen"
+                  aria-label={t.previousScreen}
                   disabled={open.index === 0}
                   onClick={() => setOpen({ ...open, index: open.index - 1 })}
                 >
@@ -133,13 +138,13 @@ export function AttemptScreens({
                   type="button"
                   variant="outline"
                   size="icon"
-                  aria-label="Next screen"
+                  aria-label={t.nextScreen}
                   disabled={open.index >= shots.length - 1}
                   onClick={() => setOpen({ ...open, index: open.index + 1 })}
                 >
                   <ChevronRight />
                 </Button>
-                <Button type="button" variant="ghost" size="icon" aria-label="Close" onClick={() => setOpen(null)}>
+                <Button type="button" variant="ghost" size="icon" aria-label={t.close} onClick={() => setOpen(null)}>
                   <X />
                 </Button>
               </div>
@@ -150,7 +155,7 @@ export function AttemptScreens({
                   key={s.id}
                   type="button"
                   onClick={() => setOpen({ ...open, index: i })}
-                  aria-label={`Screen ${i + 1}`}
+                  aria-label={fmt(t.screenN, { n: i + 1 })}
                   className={cn("shrink-0 overflow-hidden rounded border-2", i === open.index ? "border-primary" : "border-transparent opacity-70 hover:opacity-100")}
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element -- private signed URL */}

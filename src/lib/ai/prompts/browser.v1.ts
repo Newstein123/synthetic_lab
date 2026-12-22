@@ -1,7 +1,7 @@
 import type { PromptSpec } from "@/lib/ai/gemini-client";
 import type { Observation } from "@/lib/browser/observe";
 import { formatObservation } from "@/lib/browser/observe";
-import type { PersonaProfile } from "@/lib/domain";
+import type { PersonaProfile, ResearchLanguage } from "@/lib/domain";
 
 export interface BrowserTask {
   text: string;
@@ -17,6 +17,8 @@ export interface PlannerInput {
   maxSteps: number;
   history: string[];
   observation: Observation;
+  /** Language for human-readable output; default English. */
+  language?: ResearchLanguage;
 }
 
 export interface VerifierInput {

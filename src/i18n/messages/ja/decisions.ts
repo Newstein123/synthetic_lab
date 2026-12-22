@@ -1,0 +1,41 @@
+import type en from "../en/decisions";
+
+const decisions: typeof en = {
+  title: "意思決定センター",
+  description: "リサーチの発見を、実際の顧客インタビュー、ランディングページのテスト、プロトタイプなどの具体的な次のステップにつなげます。",
+  project: "プロジェクト",
+  allProjects: "すべてのプロジェクト",
+
+  marked: "「{status}」に変更しました",
+  status: "ステータス",
+  filterByStatus: "ステータスで絞り込む",
+  all: "すべて（{count}）",
+  newDecision: "新しい意思決定",
+  emptyTitle: "意思決定はまだありません",
+  emptyDescription: "実行またはレポートを開き、発見の「意思決定を作成」から追加するか、手動で追加してください。",
+  colAction: "アクション",
+  colFinding: "根拠となる発見",
+  colPriority: "優先度",
+  colStatus: "ステータス",
+  nextStep: "次のステップ：",
+  notLinked: "未リンク",
+  statusOf: "{title}のステータス",
+  edit: "{title}を編集",
+  deleteTitle: "この意思決定を削除しますか？",
+
+  saved: "意思決定を保存しました",
+  added: "意思決定センターに追加しました",
+  editTitle: "意思決定を編集",
+  createTitle: "意思決定を作成",
+  basedOn: "発見「{title}」に基づいています。",
+  defaultDescription: "リサーチの発見を具体的な次のステップにつなげます。",
+  fieldTitle: "タイトル",
+  titlePlaceholder: "例：実際のフリーランサーにインタビューする",
+  fieldDescription: "説明",
+  fieldNextStep: "推奨される次のステップ",
+  fieldPriority: "優先度",
+  fieldStatus: "ステータス",
+  cancel: "キャンセル",
+  save: "意思決定を保存",
+};
+export default decisions;

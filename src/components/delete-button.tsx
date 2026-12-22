@@ -13,6 +13,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useMessages } from "@/i18n/client";
 import { api, toastError } from "@/lib/api-client";
 
 export function DeleteButton({
@@ -20,7 +21,7 @@ export function DeleteButton({
   title,
   description,
   redirectTo,
-  label = "Delete",
+  label,
   size = "default",
 }: {
   url: string;
@@ -30,6 +31,7 @@ export function DeleteButton({
   label?: string;
   size?: "default" | "sm" | "icon-sm";
 }) {
+  const t = useMessages();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -38,7 +40,7 @@ export function DeleteButton({
     setBusy(true);
     try {
       await api(url, { method: "DELETE" });
-      toast.success("Deleted");
+      toast.success(t.shell.deleted);
       setOpen(false);
       if (redirectTo) router.push(redirectTo);
       router.refresh();
@@ -51,9 +53,9 @@ export function DeleteButton({
 
   return (
     <>
-      <Button variant="outline" size={size} onClick={() => setOpen(true)} aria-label={label}>
+      <Button variant="outline" size={size} onClick={() => setOpen(true)} aria-label={label ?? t.shell.delete}>
         <Trash2 className="text-destructive" />
-        {size !== "icon-sm" && label}
+        {size !== "icon-sm" && (label ?? t.shell.delete)}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
@@ -63,10 +65,10 @@ export function DeleteButton({
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)}>
-              Cancel
+              {t.common.cancel}
             </Button>
             <Button variant="destructive" onClick={confirm} disabled={busy}>
-              {busy && <Loader2 className="animate-spin" />} Delete
+              {busy && <Loader2 className="animate-spin" />} {t.shell.delete}
             </Button>
           </DialogFooter>
         </DialogContent>

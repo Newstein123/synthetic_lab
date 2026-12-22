@@ -1,0 +1,40 @@
+import type en from "../en/landing";
+
+const landing: typeof en = {
+  metaTitle: "SyntheticLab：実際の顧客より先に、アイデアの穴を見つける",
+  metaDescription: "AIペルソナがリサーチの質問に答え、あなたのサイトを操作します。すべての発見に、その根拠となる回答が付きます。",
+  signIn: "ログイン",
+  startFree: "無料で始める",
+  headlineBefore: "実際の顧客より",
+  headlineEmphasis: "先に",
+  headlineAfter: "、プロダクトのアイデアの穴を見つける。",
+  subhead: "AIペルソナがリサーチの質問に答え、あなたのサイトを操作します。すべての発見に、その根拠となる回答が付きます。",
+  heroCta: "ベータ期間中は無料で始める",
+  interview: "インタビュー",
+  interviewQuestion: "「年額468ドル、前払いでどうですか？」",
+  answers: [
+    { who: "ジョーダン（学生）", quote: "「私には到底無理です。」" },
+    { who: "プリヤ（3児の母）", quote: "「まったく論外です。無料トライアルもないなんて。」" },
+    { who: "マーカス（IT企業の役員）", quote: "「年額前払いを強制して…無料トライアルもないのは大きな障害です。」" },
+  ],
+  findingLabel: "発見",
+  finding: "年額前払いの強制は全員が拒否",
+  answersCited: "5件の回答を引用",
+  usabilityTest: "ユーザビリティテスト",
+  usabilityTask: "「アカウントを作成する」",
+  steps: [
+    { action: "クリック「Open Menu」", thought: "「メニューを開いて、登録の項目があるか見てみよう。」" },
+    { action: "クリック「Logout」", thought: "「ここにはアカウント作成や登録の項目がない。」" },
+    { action: "断念", thought: "「登録リンクがあると思っていた。」" },
+  ],
+  realBrowser: "実際のブラウザで、すべてのステップをスクリーンショットで記録。",
+  examplesNote: "どちらの例も、社内テストプロジェクトでのAIの実際の出力を短くし、英語から翻訳したものです。ペルソナはシミュレーションです。",
+  whatItIs: "できること",
+  whatItIsnt: "できないこと",
+  is: ["アイデアの弱点をすばやく見つける", "実際の顧客に聞くべきことのリスト", "すべての発見が回答に紐づく"],
+  isNot: ["実際の顧客データ", "誰かが支払う証拠", "統計的な有意性"],
+  freeBeta: "ベータ期間中は無料。",
+  createAccount: "アカウントを作成",
+  footer: "SyntheticLab by Nexus Code",
+};
+export default landing;

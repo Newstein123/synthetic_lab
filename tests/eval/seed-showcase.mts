@@ -71,6 +71,7 @@ for (const s of INTERVIEW_SCENARIOS) {
     target_audience: c.project.target_audience,
     problem_statement: c.project.problem_statement,
     product_stage: c.project.product_stage as never,
+    research_language: "en",
     research_objectives: [c.experiment.objective],
   });
   const personas = await createPersonas(session, project.id, s.personas, "manual");
@@ -105,6 +106,7 @@ if (!values["skip-browser"]) {
     target_audience: "Online shoppers",
     problem_statement: "Shoppers abandon purchases when finding, sorting or checking out products is confusing or broken.",
     product_stage: "launched",
+    research_language: "en",
     research_objectives: ["Check whether shoppers can find, sort and add products to the cart", "Find where the shop breaks"],
   });
   await setTestTarget(session, project.id, {

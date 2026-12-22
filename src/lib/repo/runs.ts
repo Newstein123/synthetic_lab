@@ -5,7 +5,7 @@ import { researchAnalysisPrompt } from "@/lib/ai/prompts/research-analysis.v3";
 import { reportGenerationPrompt } from "@/lib/ai/prompts/report-generation.v2";
 import { responseEvaluationPrompt } from "@/lib/ai/prompts/response-evaluation.v2";
 import { browserPlannerPrompt, browserVerifierPrompt } from "@/lib/ai/prompts/browser.v1";
-import { isUsability } from "@/lib/domain";
+import { isUsability, type ResearchLanguage } from "@/lib/domain";
 import type { Session } from "@/lib/auth";
 import { config } from "@/lib/config";
 import { ACTIVE_RUN_STATUSES, type BrowserStepRow, type ExperimentConfig, type RunRow } from "@/lib/db/types";
@@ -88,6 +88,7 @@ export async function createRun({ db }: Session, experimentId: string): Promise<
       target_audience: project.target_audience,
       problem_statement: project.problem_statement,
       product_stage: project.product_stage,
+      research_language: project.research_language as ResearchLanguage,
     },
     questions: questions.map((q) => ({ id: q.id, position: q.position, text: q.text, success_criteria: q.success_criteria })),
     participants: personas.map((p, i) => ({ synthetic_user_id: p.id, snapshot_id: snapshots[i].id, version: p.version, name: p.name })),

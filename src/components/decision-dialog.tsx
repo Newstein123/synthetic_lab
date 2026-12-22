@@ -18,7 +18,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { api, toastError } from "@/lib/api-client";
-import { DECISION_STATUS_LABELS, DECISION_STATUSES, PRIORITIES } from "@/lib/domain";
+import { useMessages } from "@/i18n/client";
+import { fmt } from "@/i18n/format";
+import { DECISION_STATUSES, PRIORITIES } from "@/lib/domain";
 
 export interface DecisionDraft {
   id?: string;
@@ -50,6 +52,8 @@ export function DecisionDialog({
 }
 
 function DecisionForm({ draft, findingTitle, onDone }: { draft: DecisionDraft; findingTitle?: string; onDone: () => void }) {
+  const messages = useMessages();
+  const t = messages.decisions;
   const router = useRouter();
   const [form, setForm] = useState(draft);
   const [busy, setBusy] = useState(false);
@@ -62,7 +66,7 @@ function DecisionForm({ draft, findingTitle, onDone }: { draft: DecisionDraft; f
       const { id, project_id, ...rest } = form;
       if (id) await api(`/api/decisions/${id}`, { method: "PATCH", body: rest });
       else await api("/api/decisions", { method: "POST", body: { project_id, ...rest } });
-      toast.success(id ? "Decision saved" : "Decision added to the Decision Center");
+      toast.success(id ? t.saved : t.added);
       onDone();
       router.refresh();
     } catch (err) {
@@ -75,40 +79,40 @@ function DecisionForm({ draft, findingTitle, onDone }: { draft: DecisionDraft; f
   return (
     <form onSubmit={submit} className="space-y-4">
       <DialogHeader>
-        <DialogTitle>{form.id ? "Edit decision" : "Create decision"}</DialogTitle>
+        <DialogTitle>{form.id ? t.editTitle : t.createTitle}</DialogTitle>
         <DialogDescription>
-          {findingTitle ? <>Based on the finding &ldquo;{findingTitle}&rdquo;.</> : "Turn a research finding into a concrete next step."}
+          {findingTitle ? fmt(t.basedOn, { title: findingTitle }) : t.defaultDescription}
         </DialogDescription>
       </DialogHeader>
       <div className="space-y-2">
-        <Label htmlFor="d-title">Title</Label>
-        <Input id="d-title" required maxLength={200} value={form.title} onChange={(e) => set("title", e.target.value)} placeholder="e.g. Interview real freelancers" />
+        <Label htmlFor="d-title">{t.fieldTitle}</Label>
+        <Input id="d-title" required maxLength={200} value={form.title} onChange={(e) => set("title", e.target.value)} placeholder={t.titlePlaceholder} />
       </div>
       <div className="space-y-2">
-        <Label htmlFor="d-desc">Description</Label>
+        <Label htmlFor="d-desc">{t.fieldDescription}</Label>
         <Textarea id="d-desc" rows={3} maxLength={4000} value={form.description} onChange={(e) => set("description", e.target.value)} />
       </div>
       <div className="space-y-2">
-        <Label htmlFor="d-next">Suggested next step</Label>
+        <Label htmlFor="d-next">{t.fieldNextStep}</Label>
         <Input id="d-next" maxLength={1000} value={form.next_step} onChange={(e) => set("next_step", e.target.value)} />
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-2">
-          <Label htmlFor="d-priority">Priority</Label>
+          <Label htmlFor="d-priority">{t.fieldPriority}</Label>
           <NativeSelect id="d-priority" value={form.priority} onChange={(e) => set("priority", e.target.value as DecisionDraft["priority"])}>
             {PRIORITIES.map((p) => (
               <option key={p} value={p}>
-                {p[0].toUpperCase() + p.slice(1)}
+                {messages.domain.priority[p]}
               </option>
             ))}
           </NativeSelect>
         </div>
         <div className="space-y-2">
-          <Label htmlFor="d-status">Status</Label>
+          <Label htmlFor="d-status">{t.fieldStatus}</Label>
           <NativeSelect id="d-status" value={form.status} onChange={(e) => set("status", e.target.value as DecisionDraft["status"])}>
             {DECISION_STATUSES.map((s) => (
               <option key={s} value={s}>
-                {DECISION_STATUS_LABELS[s]}
+                {messages.domain.decisionStatus[s]}
               </option>
             ))}
           </NativeSelect>
@@ -116,10 +120,10 @@ function DecisionForm({ draft, findingTitle, onDone }: { draft: DecisionDraft; f
       </div>
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
+          {t.cancel}
         </Button>
         <Button type="submit" disabled={busy}>
-          {busy && <Loader2 className="animate-spin" />} Save decision
+          {busy && <Loader2 className="animate-spin" />} {t.save}
         </Button>
       </DialogFooter>
     </form>

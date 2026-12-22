@@ -1,7 +1,9 @@
 import "server-only";
 import { GoogleGenAI, type GenerateContentResponse } from "@google/genai";
 import { z } from "zod";
+import { outputLanguage } from "@/lib/ai/prompts/language";
 import { config } from "@/lib/config";
+import type { ResearchLanguage } from "@/lib/domain";
 import { AiResponseError, AiServiceError, AiUnavailableError } from "@/lib/errors";
 
 export { AiResponseError, AiServiceError, AiUnavailableError };
@@ -101,6 +103,8 @@ export interface StructuredRequest<S extends z.ZodType, I> {
    * the offending parts removed (it must then pass `check`), or null to fail.
    */
   repair?: (value: z.infer<S>) => z.infer<S> | null;
+  /** Language for the human-readable output (default English). */
+  language?: ResearchLanguage;
   /** Images sent after the text, in order (e.g. experiment screenshots referenced as S1, S2…). */
   images?: InlineImage[];
   /**
@@ -204,7 +208,7 @@ export async function generateStructured<S extends z.ZodType, I>(
 
   const ai = getClient();
   const responseJsonSchema = toGeminiSchema(req.schema);
-  const content = req.prompt.render(req.input);
+  const content = req.prompt.render(req.input) + outputLanguage(req.language);
 
   let feedback: string | null = null;
   let lastValid: z.infer<S> | undefined;

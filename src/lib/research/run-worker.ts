@@ -7,6 +7,7 @@ import { simulateResponse } from "@/lib/ai/simulation-engine";
 import { config } from "@/lib/config";
 import type { ExperimentConfig, ResponseFlag, ResponseRow, RunRow } from "@/lib/db/types";
 import { personaProfile, type PersonaProfile } from "@/lib/domain";
+import { storedText } from "@/lib/research/stored-text";
 import { adminClient } from "@/lib/supabase/admin";
 import { SYNTHETIC_DISCLAIMER, type ReportLimitations, type ReportSections } from "./report-types";
 import { repetitionFlags, ruleFindings, usabilityFindings, type RuleResponse } from "./rules";
@@ -206,7 +207,7 @@ async function simulate(run: RunRow): Promise<"done" | "cancelled"> {
             { config: cfg, persona, question: question.text, previous, stimuli: stimuli.refs },
             stimuli.images,
           );
-          const flags = checkResponse(result.data, persona);
+          const flags = checkResponse(result.data, persona, cfg.project.research_language);
           const { error: saveErr } = await a
             .from("simulation_responses")
             .update({
@@ -309,6 +310,7 @@ export async function analyzeRun(run: RunRow) {
           persona: profile,
           answers: answers.map((r, i) => ({ ref: `A${i + 1}`, question: questionText.get(r.question_position) ?? "", response: r.response! })),
           stimuli: stimuli.refs,
+          language: cfg.project.research_language,
         },
         stimuli.images,
       );
@@ -331,7 +333,7 @@ export async function analyzeRun(run: RunRow) {
     missing_information: r.missing_information,
     flags: flagsById.get(r.id) ?? [],
   }));
-  for (const [id, flag] of repetitionFlags(ruleInput)) {
+  for (const [id, flag] of repetitionFlags(ruleInput, cfg.project.research_language)) {
     flagsById.set(id, [...(flagsById.get(id) ?? []), flag]);
   }
   for (const r of rows) {
@@ -536,19 +538,16 @@ async function buildReport(
     .eq("owner_id", run.owner_id)
     .eq("status", "completed");
   const single = findings.filter((f) => f.persona_snapshot_ids.length === 1).length;
+  const t = storedText(cfg.project.research_language);
   const warnings: string[] = [];
-  if (cfg.participants.length < 5) warnings.push(`Only ${cfg.participants.length} synthetic participants were simulated; treat every pattern as anecdotal.`);
-  if (failed) warnings.push(`${failed} simulated responses failed and are missing from the analysis.`);
-  if (flagged) warnings.push(`${flagged} responses were flagged for quality (inconsistency, repetition or ungrounded traits).`);
-  if (single) warnings.push(`${single} findings are supported by a single synthetic participant.`);
+  if (cfg.participants.length < 5) warnings.push(t.fewParticipants(cfg.participants.length));
+  if (failed) warnings.push(t.failedResponses(failed));
+  if (flagged) warnings.push(t.flaggedResponses(flagged));
+  if (single) warnings.push(t.singleSource(single));
   const runsOfExperiment = (earlierRuns ?? 0) + 1;
-  if (runsOfExperiment < 2) warnings.push("This experiment has been run once. Re-run it to check whether findings are stable.");
-  if (cfg.experiment.type === "pricing_exploration") warnings.push("Simulated price reactions are not willingness to pay.");
-  if (cfg.target) {
-    warnings.push(
-      "Task attempts were made by AI agents role-playing personas in a real browser. Completion rates show where the interface is unclear to an agent; they do not predict real users' success rates.",
-    );
-  }
+  if (runsOfExperiment < 2) warnings.push(t.singleRun);
+  if (cfg.experiment.type === "pricing_exploration") warnings.push(t.pricingWarning);
+  if (cfg.target) warnings.push(t.usabilityWarning);
 
   const limitations: ReportLimitations = {
     participants: cfg.participants.length,
@@ -567,7 +566,7 @@ async function buildReport(
     run_id: run.id,
     project_id: run.project_id,
     owner_id: run.owner_id,
-    title: `${cfg.experiment.name}: run #${run.run_number}`,
+    title: storedText(cfg.project.research_language).reportTitle(cfg.experiment.name, run.run_number),
     sections: sections as never,
     limitations: limitations as never,
     generated_by: (result.provider === "mock" ? "mock" : "ai") as "ai" | "mock",

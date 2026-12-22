@@ -25,6 +25,7 @@ export function simulateResponse(input: SimulationInput, images: InlineImage[] =
   return generateStructured({
     prompt: simulationPrompt,
     input,
+    language: input.config.project.research_language,
     schema: simulationOutput,
     temperature: 0.8,
     signal,

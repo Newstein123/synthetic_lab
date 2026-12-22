@@ -1,5 +1,7 @@
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
+import { LOCALE_COOKIE, pickLocale } from "@/i18n/config";
+import { messagesFor } from "@/i18n/messages";
 import { createClient } from "@/lib/supabase/server";
 
 /** Only allow same-site relative redirects. */
@@ -26,14 +28,15 @@ export async function GET(request: NextRequest) {
       : { error: new Error("Missing confirmation code") };
 
   if (error) {
+    const t = messagesFor(pickLocale(request.cookies.get(LOCALE_COOKIE)?.value, request.headers.get("accept-language"))).auth;
     const login = new URL("/login", url.origin);
     if (next === "/reset-password") {
       // PKCE links only work in the browser that asked for them.
       const retry = new URL("/forgot-password", url.origin);
-      retry.searchParams.set("error", "The reset link is invalid or has expired, or was opened in a different browser. Request a new one.");
+      retry.searchParams.set("error", t.resetLinkInvalid);
       return NextResponse.redirect(retry);
     }
-    login.searchParams.set("error", "The confirmation link is invalid or has expired. Sign in or sign up again.");
+    login.searchParams.set("error", t.confirmLinkInvalid);
     return NextResponse.redirect(login);
   }
   return NextResponse.redirect(new URL(next, url.origin));

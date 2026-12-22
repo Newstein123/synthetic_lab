@@ -7,6 +7,8 @@ import { DeleteButton } from "@/components/delete-button";
 import { EmptyState } from "@/components/empty-state";
 import { NativeSelect } from "@/components/native-select";
 import { Button } from "@/components/ui/button";
+import { useMessages } from "@/i18n/client";
+import { fmt } from "@/i18n/format";
 import { GenerateDialog } from "./generate-dialog";
 import { PersonaCard, type PersonaLike } from "./persona-card";
 import { PersonaEditor } from "./persona-editor";
@@ -20,6 +22,7 @@ interface StudioProps {
 }
 
 export function PersonaStudio({ projects, project, personas, warnings, aiEnabled }: StudioProps) {
+  const t = useMessages().personas;
   const router = useRouter();
   const [editing, setEditing] = useState<PersonaLike | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
@@ -35,7 +38,7 @@ export function PersonaStudio({ projects, project, personas, warnings, aiEnabled
       <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-2">
           <label htmlFor="studio-project" className="text-sm text-muted-foreground">
-            Project
+            {t.project}
           </label>
           <div className="w-64">
             <NativeSelect id="studio-project" value={project.id} onChange={(e) => router.push(`/synthetic-users?project=${e.target.value}`)}>
@@ -49,10 +52,10 @@ export function PersonaStudio({ projects, project, personas, warnings, aiEnabled
         </div>
         <div className="flex gap-2">
           <Button variant="outline" onClick={() => openEditor(null)}>
-            <Plus /> Create manually
+            <Plus /> {t.createManually}
           </Button>
           <Button onClick={() => setGenerateOpen(true)}>
-            <Sparkles /> Generate with AI
+            <Sparkles /> {t.generateWithAi}
           </Button>
         </div>
       </div>
@@ -60,11 +63,11 @@ export function PersonaStudio({ projects, project, personas, warnings, aiEnabled
       {personas.length === 0 ? (
         <EmptyState
           icon={Users}
-          title={`No synthetic users in ${project.name} yet`}
-          description="Generate a diverse set of customer profiles with AI, or create them by hand. You need at least one to run an experiment."
+          title={fmt(t.emptyTitle, { project: project.name })}
+          description={t.emptyDescription}
           action={
             <Button onClick={() => setGenerateOpen(true)}>
-              <Sparkles /> Generate with AI
+              <Sparkles /> {t.generateWithAi}
             </Button>
           }
         />
@@ -78,13 +81,13 @@ export function PersonaStudio({ projects, project, personas, warnings, aiEnabled
               actions={
                 <>
                   <Button size="sm" variant="outline" onClick={() => openEditor(p)}>
-                    <Pencil /> Edit
+                    <Pencil /> {t.edit}
                   </Button>
                   <DeleteButton
                     size="sm"
                     url={`/api/synthetic-users/${p.id}`}
-                    title={`Delete ${p.name}?`}
-                    description="The profile is removed from this project and from draft experiments. Past simulation runs keep the frozen snapshot they used."
+                    title={fmt(t.deleteTitle, { name: p.name })}
+                    description={t.deleteDescription}
                   />
                 </>
               }

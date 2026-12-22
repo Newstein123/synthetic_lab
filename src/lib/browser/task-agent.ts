@@ -1,6 +1,6 @@
 import { planNextAction, verifyTaskCompletion, type VerifierOutput } from "@/lib/ai/browser-agent";
 import { AiUnavailableError } from "@/lib/ai/gemini-client";
-import type { PersonaProfile } from "@/lib/domain";
+import type { PersonaProfile, ResearchLanguage } from "@/lib/domain";
 import { actionRecord, executeAction, isDestructive, validateAction, type PlannerOutput } from "./actions";
 import { captureScreenshot, observe } from "./observe";
 import type { GuardedSession } from "./session";
@@ -55,6 +55,7 @@ export async function attemptTask(
     session: GuardedSession;
     persona: PersonaProfile;
     objective: string;
+    language?: ResearchLanguage;
     task: { text: string; success_criteria: string };
     identity: { name: string; email: string; password: string };
     maxSteps: number;
@@ -98,7 +99,7 @@ export async function attemptTask(
     let plan: PlannerOutput;
     try {
       const result = await planNextAction(
-        { persona, objective: input.objective, task, identity, step: step + 1, maxSteps, history: history.slice(-10), observation: obs },
+        { persona, objective: input.objective, language: input.language, task, identity, step: step + 1, maxSteps, history: history.slice(-10), observation: obs },
         shot,
       );
       plan = result.data;

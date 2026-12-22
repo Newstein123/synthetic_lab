@@ -12,8 +12,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { useMessages } from "@/i18n/client";
+import { fmt, plural } from "@/i18n/format";
 import { api, toastError } from "@/lib/api-client";
-import { EXPERIMENT_TYPE_INFO, EXPERIMENT_TYPES, isUsability, USABILITY_TEMPLATE_CRITERIA, type ExperimentType } from "@/lib/domain";
+import { EXPERIMENT_TYPES, experimentTemplate, isUsability, type ExperimentType, type ResearchLanguage } from "@/lib/domain";
 import { cn } from "@/lib/utils";
 import { StimuliPanel, type StimulusItem } from "@/components/stimuli/stimuli-panel";
 import { TestSessionPanel } from "@/components/projects/test-session-panel";
@@ -29,6 +31,7 @@ export interface BuilderPersona {
 export interface BuilderProject {
   id: string;
   name: string;
+  research_language: ResearchLanguage;
   personas: BuilderPersona[];
   /** Authorized website for usability tests, if set. */
   test_url: string | null;
@@ -65,6 +68,9 @@ export function ExperimentBuilder({
   limits: { maxQuestions: number; maxParticipants: number };
   stimuli?: StimulusItem[];
 }) {
+  const messages = useMessages();
+  const t = messages.experiments;
+  const types = messages.domain.experimentType;
   const router = useRouter();
   const editing = Boolean(initial.id);
   const [form, setForm] = useState(initial);
@@ -78,7 +84,8 @@ export function ExperimentBuilder({
   const project = projects.find((p) => p.id === form.project_id);
   const personas = project?.personas ?? [];
   const set = <K extends keyof ExperimentValues>(k: K, v: ExperimentValues[K]) => setForm((f) => ({ ...f, [k]: v }));
-  const info = EXPERIMENT_TYPE_INFO[form.type];
+  const language = project?.research_language ?? "en";
+  const info = experimentTemplate(form.type, language);
   const usability = isUsability(form.type);
   // Empty, or still exactly this type's template: safe to replace without asking.
   const questionsUntouched =
@@ -86,18 +93,18 @@ export function ExperimentBuilder({
     (questions.length === info.questions.length && questions.every((q, i) => q.text.trim() === info.questions[i]));
 
   function applyTemplate(type: ExperimentType) {
-    const t = EXPERIMENT_TYPE_INFO[type];
-    setQuestions(t.questions.map((q, i) => newQuestion(q, undefined, isUsability(type) ? USABILITY_TEMPLATE_CRITERIA[i] : "")));
-    setCriteria(t.criteria.join("\n"));
+    const template = experimentTemplate(type, language);
+    setQuestions(template.questions.map((q, i) => newQuestion(q, undefined, template.successCriteria[i] ?? "")));
+    setCriteria(template.criteria.join("\n"));
   }
 
   function changeType(type: ExperimentType) {
     set("type", type);
-    if (questionsUntouched || window.confirm("Replace the current questions with this type's template questions?")) applyTemplate(type);
+    if (questionsUntouched || window.confirm(t.confirmReplaceTemplate)) applyTemplate(type);
   }
 
   async function suggest() {
-    if (!questionsUntouched && !window.confirm("Replace the current questions and criteria with AI suggestions?")) return;
+    if (!questionsUntouched && !window.confirm(t.confirmReplaceAi)) return;
     setBusy("suggest");
     try {
       const { plan } = await api<{ plan: { questions: string[]; evaluation_criteria: string[]; rationale: string } }>(
@@ -116,7 +123,7 @@ export function ExperimentBuilder({
       setQuestions(plan.questions.map((q) => newQuestion(q)));
       setCriteria(plan.evaluation_criteria.join("\n"));
       setRationale(plan.rationale);
-      toast.success("Suggestions added. Edit them as needed.");
+      toast.success(t.suggestionsAdded);
     } catch (err) {
       toastError(err);
     } finally {
@@ -158,11 +165,11 @@ export function ExperimentBuilder({
       }
       if (run) {
         const { run: created } = await api<{ run: { id: string } }>(`/api/experiments/${id}/runs`, { method: "POST" });
-        toast.success("Simulation started. It keeps running if you leave this page.");
+        toast.success(t.runStarted);
         router.push(`/runs/${created.id}`);
         return;
       }
-      toast.success("Experiment saved");
+      toast.success(t.saved);
       if (!form.id) router.push(`/experiments/${id}`);
       else router.refresh();
     } catch (err) {
@@ -195,14 +202,14 @@ export function ExperimentBuilder({
       <div className="space-y-6 lg:col-span-2">
         <Card>
           <CardHeader>
-            <CardTitle>Experiment design</CardTitle>
-            <CardDescription>What do you want to learn, and what do you believe today?</CardDescription>
+            <CardTitle>{t.designTitle}</CardTitle>
+            <CardDescription>{t.designDescription}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
               {!editing && (
                 <div className="space-y-2 sm:col-span-2">
-                  <Label htmlFor="e-project">Project</Label>
+                  <Label htmlFor="e-project">{t.project}</Label>
                   <NativeSelect
                     id="e-project"
                     value={form.project_id}
@@ -217,53 +224,53 @@ export function ExperimentBuilder({
                 </div>
               )}
               <div className="space-y-2 sm:col-span-2">
-                <Label htmlFor="e-name">Experiment name</Label>
-                <Input id="e-name" required maxLength={160} value={form.name} onChange={(e) => set("name", e.target.value)} placeholder="e.g. How do freelancers invoice today?" />
+                <Label htmlFor="e-name">{t.name}</Label>
+                <Input id="e-name" required maxLength={160} value={form.name} onChange={(e) => set("name", e.target.value)} placeholder={t.namePlaceholder} />
               </div>
               <div className="space-y-2 sm:col-span-2">
-                <Label htmlFor="e-type">Experiment type</Label>
+                <Label htmlFor="e-type">{t.type}</Label>
                 <NativeSelect id="e-type" value={form.type} onChange={(e) => changeType(e.target.value as ExperimentType)}>
-                  {EXPERIMENT_TYPES.map((t) => (
-                    <option key={t} value={t}>
-                      {EXPERIMENT_TYPE_INFO[t].label}
+                  {EXPERIMENT_TYPES.map((type) => (
+                    <option key={type} value={type}>
+                      {types[type].label}
                     </option>
                   ))}
                 </NativeSelect>
-                <p className="text-xs text-muted-foreground">{info.description}</p>
+                <p className="text-xs text-muted-foreground">{types[form.type].description}</p>
                 {!usability && project?.test_url && (
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs text-indigo-950">
                     <span>
-                      This type is an interview simulation: participants imagine answers and do not open your website. To
-                      have them use <span className="font-medium break-all">{project.test_url}</span>, choose Usability Test.
+                      {t.interviewNoticeBefore} <span className="font-medium break-all">{project.test_url}</span>
+                      {t.interviewNoticeAfter}
                     </span>
                     <Button type="button" size="sm" variant="outline" onClick={() => changeType("usability_test")}>
-                      Switch to Usability Test
+                      {t.switchToUsability}
                     </Button>
                   </div>
                 )}
               </div>
               <div className="space-y-2">
-                <Label htmlFor="e-objective">Research objective</Label>
-                <Textarea id="e-objective" rows={3} maxLength={2000} value={form.objective} onChange={(e) => set("objective", e.target.value)} placeholder="What decision will this research inform?" />
+                <Label htmlFor="e-objective">{t.researchObjective}</Label>
+                <Textarea id="e-objective" rows={3} maxLength={2000} value={form.objective} onChange={(e) => set("objective", e.target.value)} placeholder={t.objectivePlaceholder} />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="e-hypothesis">Research hypothesis</Label>
-                <Textarea id="e-hypothesis" rows={3} maxLength={2000} value={form.hypothesis} onChange={(e) => set("hypothesis", e.target.value)} placeholder="What do you currently believe is true?" />
+                <Label htmlFor="e-hypothesis">{t.researchHypothesis}</Label>
+                <Textarea id="e-hypothesis" rows={3} maxLength={2000} value={form.hypothesis} onChange={(e) => set("hypothesis", e.target.value)} placeholder={t.hypothesisPlaceholder} />
               </div>
               <div className="space-y-2 sm:col-span-2">
-                <Label htmlFor="e-context">Additional context / stimuli</Label>
+                <Label htmlFor="e-context">{t.contextLabel}</Label>
                 <Textarea
                   id="e-context"
                   rows={4}
                   maxLength={6000}
                   value={form.additional_context}
                   onChange={(e) => set("additional_context", e.target.value)}
-                  placeholder="Concept description, feature list, price points or messages to show participants. Participants only know what you write here and in the project."
+                  placeholder={t.contextPlaceholder}
                 />
               </div>
               <div className="space-y-2 sm:col-span-2">
                 <Label htmlFor="e-criteria">
-                  Evaluation criteria <span className="font-normal text-muted-foreground">(one per line)</span>
+                  {t.evaluationCriteria} <span className="font-normal text-muted-foreground">{t.onePerLine}</span>
                 </Label>
                 <Textarea id="e-criteria" rows={3} value={criteria} onChange={(e) => setCriteria(e.target.value)} />
               </div>
@@ -274,29 +281,29 @@ export function ExperimentBuilder({
         <Card>
           <CardHeader className="flex flex-row items-start justify-between gap-3">
             <div className="space-y-1">
-              <CardTitle>{usability ? "Tasks" : "Research questions"}</CardTitle>
+              <CardTitle>{usability ? t.tasks : t.researchQuestions}</CardTitle>
               <CardDescription>
                 {usability
-                  ? "Each participant attempts every task in order, in the same browser session. Describe the goal, not the clicks."
-                  : "Open-ended questions work best. Drag or use the arrows to reorder."}
+                  ? t.tasksDescription
+                  : t.questionsDescription}
               </CardDescription>
             </div>
             <div className="flex shrink-0 gap-2">
               <Button type="button" variant="outline" size="sm" onClick={() => applyTemplate(form.type)}>
-                <Wand2 /> Template
+                <Wand2 /> {t.template}
               </Button>
               <Button type="button" variant="outline" size="sm" onClick={suggest} disabled={!aiEnabled || busy !== null || usability}>
-                {busy === "suggest" ? <Loader2 className="animate-spin" /> : <Sparkles />} Suggest with AI
+                {busy === "suggest" ? <Loader2 className="animate-spin" /> : <Sparkles />} {t.suggestWithAi}
               </Button>
             </div>
           </CardHeader>
           <CardContent className="space-y-3">
-            {rationale && <p className="rounded-md bg-indigo-50 px-3 py-2 text-xs text-indigo-900">AI rationale: {rationale}</p>}
+            {rationale && <p className="rounded-md bg-indigo-50 px-3 py-2 text-xs text-indigo-900">{fmt(t.aiRationale, { rationale })}</p>}
             <QuestionList questions={questions} onChange={setQuestions} max={limits.maxQuestions} tasks={usability} />
             {usability && (
               <div className="flex items-center gap-3 pt-2">
                 <Label htmlFor="e-steps" className="shrink-0">
-                  Step limit per task
+                  {t.stepLimit}
                 </Label>
                 <Input
                   id="e-steps"
@@ -315,8 +322,8 @@ export function ExperimentBuilder({
         {usability ? (
           <Card>
             <CardHeader>
-              <CardTitle>Website under test</CardTitle>
-              <CardDescription>Participants start here, in an isolated browser limited to the authorized domains.</CardDescription>
+              <CardTitle>{t.websiteTitle}</CardTitle>
+              <CardDescription>{t.websiteDescription}</CardDescription>
             </CardHeader>
             <CardContent className="text-sm">
               {project?.test_url ? (
@@ -330,11 +337,11 @@ export function ExperimentBuilder({
                       onChange={(e) => set("use_test_session", e.target.checked)}
                     />
                     <span>
-                      Start logged in with the saved test login
+                      {t.startLoggedIn}
                       <span className="block text-xs text-muted-foreground">
                         {project.has_session
-                          ? "Each participant gets its own copy of the session. They all act as the same test account, so tasks can change that account's data."
-                          : "No saved test login yet. Record one below."}
+                          ? t.sessionShared
+                          : t.noSession}
                       </span>
                     </span>
                   </label>
@@ -342,9 +349,9 @@ export function ExperimentBuilder({
                 </div>
               ) : (
                 <p className="text-amber-800">
-                  This project has no authorized test website yet.{" "}
+                  {t.noTestSite}{" "}
                   <Link href={`/projects/${form.project_id}`} className="font-medium underline">
-                    Set it on the project page.
+                    {t.setOnProject}
                   </Link>
                 </p>
               )}
@@ -358,17 +365,17 @@ export function ExperimentBuilder({
       <div className="space-y-6">
         <Card>
           <CardHeader>
-            <CardTitle>Synthetic participants</CardTitle>
+            <CardTitle>{t.participantsTitle}</CardTitle>
             <CardDescription>
-              {form.participant_ids.length} of max {limits.maxParticipants} selected. Each one answers every question.
+              {fmt(t.participantsSelected, { selected: form.participant_ids.length, max: limits.maxParticipants })}
             </CardDescription>
           </CardHeader>
           <CardContent>
             {personas.length === 0 ? (
               <p className="text-sm text-muted-foreground">
-                This project has no synthetic users yet.{" "}
+                {t.noPersonas}{" "}
                 <Link href={`/synthetic-users?project=${form.project_id}`} className="font-medium text-primary hover:underline">
-                  Create some first.
+                  {t.createSomeFirst}
                 </Link>
               </p>
             ) : (
@@ -404,23 +411,22 @@ export function ExperimentBuilder({
         <Card>
           <CardContent className="space-y-3">
             <div className="text-sm text-muted-foreground">
-              {validQuestions} question{validQuestions === 1 ? "" : "s"} × {form.participant_ids.length} participant
-              {form.participant_ids.length === 1 ? "" : "s"} ={" "}
+              {plural(t.questionCount, validQuestions)} × {plural(t.participantCount, form.participant_ids.length)} ={" "}
               <strong className="text-foreground">
-                {validQuestions * form.participant_ids.length} {usability ? "task attempts in a real browser" : "simulated responses"}
+                {fmt(usability ? t.taskAttemptsTotal : t.responsesTotal, { count: validQuestions * form.participant_ids.length })}
               </strong>
             </div>
             <Button type="submit" variant="outline" className="w-full" disabled={busy !== null}>
-              {busy === "save" ? <Loader2 className="animate-spin" /> : <Save />} Save draft
+              {busy === "save" ? <Loader2 className="animate-spin" /> : <Save />} {t.saveDraft}
             </Button>
             <Button type="button" className="w-full" disabled={!canRun || busy !== null} onClick={() => save(true)}>
-              {busy === "run" ? <Loader2 className="animate-spin" /> : <Play />} Save and start simulation
+              {busy === "run" ? <Loader2 className="animate-spin" /> : <Play />} {t.saveAndStart}
             </Button>
-            {missingCriteria && <p className="text-xs text-amber-800">Every task needs a completion condition.</p>}
-            {missingSite && <p className="text-xs text-amber-800">Set the project&apos;s test website to run a usability test.</p>}
-            {missingSession && <p className="text-xs text-amber-800">Record a test login under “Website under test”, or untick “Start logged in”.</p>}
+            {missingCriteria && <p className="text-xs text-amber-800">{t.missingCriteria}</p>}
+            {missingSite && <p className="text-xs text-amber-800">{t.missingSite}</p>}
+            {missingSession && <p className="text-xs text-amber-800">{t.missingSession}</p>}
             {!aiEnabled && (
-              <p className="text-xs text-amber-800">Simulations need Gemini. Set GEMINI_API_KEY on the server to enable them.</p>
+              <p className="text-xs text-amber-800">{t.noAi}</p>
             )}
           </CardContent>
         </Card>

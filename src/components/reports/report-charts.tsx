@@ -1,5 +1,7 @@
 "use client";
 
+import { useMessages } from "@/i18n/client";
+import { fmt } from "@/i18n/format";
 import { SENTIMENT_COLORS, SERIES_1 } from "./chart-colors";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
@@ -7,9 +9,10 @@ const AXIS = { fontSize: 12, fill: "#52514e" };
 const GRID = "#e8e7e3";
 
 function TableView({ headers, rows }: { headers: string[]; rows: (string | number)[][] }) {
+  const t = useMessages().reports;
   return (
     <details className="mt-2 text-xs print:hidden">
-      <summary className="cursor-pointer text-muted-foreground hover:text-foreground">View as table</summary>
+      <summary className="cursor-pointer text-muted-foreground hover:text-foreground">{t.viewAsTable}</summary>
       <table className="mt-2 w-full text-left">
         <thead>
           <tr>
@@ -38,10 +41,11 @@ function TableView({ headers, rows }: { headers: string[]; rows: (string | numbe
 
 /** Horizontal bars for a single measure (findings by type, concerns per participant). */
 export function SingleBarChart({ data, valueLabel, max }: { data: { label: string; value: number }[]; valueLabel: string; max?: number }) {
+  const t = useMessages().reports;
   const height = Math.max(120, data.length * 34 + 30);
   return (
     <div>
-      <div style={{ height }} role="img" aria-label={`${valueLabel} chart`}>
+      <div style={{ height }} role="img" aria-label={fmt(t.chartAria, { label: valueLabel })}>
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={data} layout="vertical" margin={{ top: 4, right: 24, bottom: 4, left: 8 }} barCategoryGap={6}>
             <CartesianGrid horizontal={false} stroke={GRID} />
@@ -61,10 +65,11 @@ export type SentimentRow = { question: string; text: string; negative: number; m
 
 /** Stacked bars of response sentiment per question, as expressed by synthetic participants. */
 export function SentimentChart({ data }: { data: SentimentRow[] }) {
+  const t = useMessages().reports;
   const keys = ["negative", "mixed", "neutral", "positive"] as const;
   return (
     <div>
-      <div style={{ height: Math.max(160, data.length * 40 + 60) }} role="img" aria-label="Sentiment by question chart">
+      <div style={{ height: Math.max(160, data.length * 40 + 60) }} role="img" aria-label={t.sentimentChartAria}>
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={data} layout="vertical" margin={{ top: 4, right: 24, bottom: 4, left: 8 }} barCategoryGap={8}>
             <CartesianGrid horizontal={false} stroke={GRID} />
@@ -79,7 +84,7 @@ export function SentimentChart({ data }: { data: SentimentRow[] }) {
               <Bar
                 key={k}
                 dataKey={k}
-                name={k[0].toUpperCase() + k.slice(1)}
+                name={t.sentiment[k]}
                 stackId="s"
                 fill={SENTIMENT_COLORS[k]}
                 stroke="#ffffff"
@@ -92,7 +97,7 @@ export function SentimentChart({ data }: { data: SentimentRow[] }) {
           </BarChart>
         </ResponsiveContainer>
       </div>
-      <TableView headers={["Question", "Negative", "Mixed", "Neutral", "Positive"]} rows={data.map((d) => [d.question, d.negative, d.mixed, d.neutral, d.positive])} />
+      <TableView headers={[t.question, ...keys.map((k) => t.sentiment[k])]} rows={data.map((d) => [d.question, d.negative, d.mixed, d.neutral, d.positive])} />
     </div>
   );
 }
