@@ -25,6 +25,7 @@ export async function getReport(db: Db, id: string) {
   const runRow = must(run, "run");
   const responseRows = must(responses, "responses");
   const { steps } = runRow.runner === "browser" ? await loadBrowserEvidence(db, runRow.id, responseRows) : { steps: [] };
+  const previous = runRow.runner === "browser" ? await previousUsabilityReport(db, runRow.experiment_id, runRow.run_number) : null;
   return {
     report: { ...report, sections: report.sections as unknown as ReportSections, limitations: report.limitations as unknown as ReportLimitations },
     run: runRow,
@@ -32,6 +33,27 @@ export async function getReport(db: Db, id: string) {
     responses: responseRows,
     steps,
     decisions: must(decisions, "decisions"),
+    previous,
   };
+}
+
+/** The usability issues of the latest earlier run of the same experiment that has them, for comparison. */
+async function previousUsabilityReport(db: Db, experimentId: string, runNumber: number) {
+  const { data: runs } = await db
+    .from("simulation_runs")
+    .select("id, run_number")
+    .eq("experiment_id", experimentId)
+    .eq("status", "completed")
+    .lt("run_number", runNumber)
+    .order("run_number", { ascending: false })
+    .limit(5);
+  if (!runs?.length) return null;
+  const { data: reports } = await db.from("research_reports").select("id, run_id, sections").in("run_id", runs.map((r) => r.id));
+  for (const r of runs) {
+    const report = reports?.find((x) => x.run_id === r.id);
+    const issues = (report?.sections as unknown as ReportSections | undefined)?.ux_issues;
+    if (report && issues) return { reportId: report.id, runNumber: r.run_number, issues };
+  }
+  return null;
 }
 export type ReportDetail = Awaited<ReturnType<typeof getReport>>;

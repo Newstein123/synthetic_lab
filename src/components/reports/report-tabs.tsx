@@ -14,7 +14,8 @@ export interface ReportTab {
 /**
  * Tabbed report body. All panels are rendered (only the active one is shown on
  * screen; print shows every panel in order). Links to "#tab-<id>" switch tabs,
- * and links to "#finding-<id>" open the Evidence tab at that finding.
+ * links to "#finding-<id>" open the Evidence tab at that finding, and links to
+ * "#issue-<n>" open the Issues tab at that issue.
  */
 export function ReportTabs({ tabs, evidenceTab = "evidence" }: { tabs: ReportTab[]; evidenceTab?: string }) {
   const t = useMessages().reports;
@@ -26,8 +27,8 @@ export function ReportTabs({ tabs, evidenceTab = "evidence" }: { tabs: ReportTab
       if (hash.startsWith("tab-") && tabs.some((tab) => tab.id === hash.slice(4))) {
         setActive(hash.slice(4));
         window.scrollTo({ top: 0, behavior: "smooth" });
-      } else if (hash.startsWith("finding-")) {
-        setActive(evidenceTab);
+      } else if (hash.startsWith("finding-") || (hash.startsWith("issue-") && tabs.some((tab) => tab.id === "issues"))) {
+        setActive(hash.startsWith("issue-") ? "issues" : evidenceTab);
         requestAnimationFrame(() => {
           const el = document.getElementById(hash);
           if (el instanceof HTMLDetailsElement) el.open = true;

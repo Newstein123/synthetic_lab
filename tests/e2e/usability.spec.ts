@@ -85,15 +85,30 @@ test("usability test: authorized site → browser worker → approval → eviden
 
   // The report explains that agents are not real users.
   await page.getByRole("link", { name: "View report" }).click();
-  await expect(page.getByText("2/3")).toBeVisible(); // tasks completed, on the overview
+  await expect(page.getByText("2 of 3").first()).toBeVisible(); // tasks completed, on the overview
+  // The overview leads with the usability issues, most severe first, and what worked.
+  await expect(page.getByText("Top issues")).toBeVisible();
+  await expect(page.getByText("What worked")).toBeVisible();
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/ux-overview.png`, fullPage: true });
+  await page.getByRole("link", { name: /Task 3 could not be completed/ }).click();
+  const issue = page.locator("#issue-1");
+  await expect(issue).toBeVisible();
+  await expect(issue.getByText("Blocker")).toBeVisible();
+  await expect(issue.getByText("1 of 1 testers")).toBeVisible();
+  await expect(issue.getByText("Suggested fix")).toBeVisible();
+  await expect(issue.getByRole("button", { name: "Add to Decision Center" })).toBeVisible();
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/ux-issues.png`, fullPage: true });
+  // Evidence steps open the recorded attempt at that step.
+  await issue.getByRole("button", { name: /Mock Persona Aria · task 3 · step \d+/ }).click();
+  const issueViewer = page.getByRole("dialog", { name: "Mock Persona Aria, task 3" });
+  await expect(issueViewer.getByText(/screen \d+ of \d+/)).toBeVisible();
+  await issueViewer.getByRole("button", { name: "Close" }).click();
   await page.getByRole("tab", { name: /^Evidence/ }).click();
-  await expect(page.getByText(/AI agents role-playing personas in a real browser/)).toBeVisible();
-  // Browser results are part of the report: outcome table and the screen where the attempt failed.
-  await page.getByRole("tab", { name: /^Task results/ }).click();
-  await expect(page.getByText("2 (67%)")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Where participants struggled" })).toBeVisible();
-  await expect(page.getByRole("img", { name: "Last screen seen by Mock Persona Aria on task 3" })).toBeVisible();
+  await expect(page.getByText(/Task attempts were made by AI agents role-playing personas in a real browser/)).toBeVisible();
+  // Browser results are part of the report: outcome table, paths taken and every attempt's screens.
+  await page.getByRole("tab", { name: /^Tasks & paths/ }).click();
+  await expect(page.getByText("2 of 3", { exact: true }).filter({ visible: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Paths taken" })).toBeVisible();
   // Every attempt (including completed ones) has its screens, viewable step by step.
   await expect(page.getByRole("heading", { name: "Screens from every attempt" })).toBeVisible();
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/ux-report.png`, fullPage: true });

@@ -4,6 +4,7 @@ import { analyzeResponses, auditFindings } from "@/lib/ai/research-analyzer";
 import { generateReport } from "@/lib/ai/report-generator";
 import { checkResponse, evaluatePersonaAnswers } from "@/lib/ai/response-validator";
 import { simulateResponse } from "@/lib/ai/simulation-engine";
+import { analyzeUxIssues, parseStepRef } from "@/lib/ai/ux-issue-analyzer";
 import { config } from "@/lib/config";
 import type { ExperimentConfig, ResponseFlag, ResponseRow, RunRow } from "@/lib/db/types";
 import { personaProfile, type PersonaProfile } from "@/lib/domain";
@@ -11,6 +12,7 @@ import { storedText } from "@/lib/research/stored-text";
 import { adminClient } from "@/lib/supabase/admin";
 import { SYNTHETIC_DISCLAIMER, type ReportLimitations, type ReportSections } from "./report-types";
 import { repetitionFlags, ruleFindings, usabilityFindings, type RuleResponse } from "./rules";
+import { pagePath, settleSeverity, sortIssues, UNFINISHED_OUTCOMES, type UxIssue } from "./ux-issues";
 
 /*
  * Background execution of simulation runs.
@@ -407,10 +409,11 @@ export async function analyzeRun(run: RunRow) {
     analysisError = `AI analysis failed: ${safeError(err)} Rule-based findings are shown; retry the analysis to add AI findings.`;
   }
   const rules = ruleFindings(cfg, ruleInput);
+  let uxIssues: UxIssue[] | undefined;
   if (cfg.target) {
     const { data: steps } = await a
       .from("browser_steps")
-      .select("response_id, step_index, action_type, target_description, url_before, url_after, outcome")
+      .select("response_id, step_index, action_type, target_description, value, url_before, url_after, outcome, error, ai_thought, ai_confusion, screenshot_path")
       .eq("run_id", run.id)
       .eq("owner_id", owner);
     rules.push(
@@ -420,6 +423,14 @@ export async function analyzeRun(run: RunRow) {
         steps ?? [],
       ),
     );
+    if (!analysisError) {
+      try {
+        uxIssues = await findUxIssues(run, cfg, rows, steps ?? [], profiles, names);
+      } catch (err) {
+        if (err instanceof AiUnavailableError) throw err;
+        analysisError = `Usability issue analysis failed: ${safeError(err)} Retry the analysis to generate the report.`;
+      }
+    }
   }
   for (const f of rules) {
     findings.push({
@@ -442,7 +453,7 @@ export async function analyzeRun(run: RunRow) {
   // 3. Report (only when AI findings exist; otherwise the analysis must be retried first).
   if (!analysisError) {
     try {
-      await buildReport(run, cfg, saved, rows, profiles);
+      await buildReport(run, cfg, saved, rows, profiles, uxIssues);
     } catch (err) {
       if (err instanceof AiUnavailableError) throw err;
       analysisError = `Report generation failed: ${safeError(err)} Retry the analysis to generate the report.`;
@@ -457,6 +468,122 @@ export async function analyzeRun(run: RunRow) {
   });
 }
 
+// ── Usability issues ───────────────────────────────────────────────────
+
+type IssueStep = {
+  response_id: string;
+  step_index: number;
+  action_type: string;
+  target_description: string | null;
+  value: string | null;
+  url_before: string | null;
+  url_after: string | null;
+  outcome: string;
+  error: string | null;
+  ai_thought: string | null;
+  ai_confusion: string | null;
+  screenshot_path: string | null;
+};
+
+const MAX_ISSUE_SCREENSHOTS = 6;
+
+/**
+ * Asks the model for the website's usability issues across all recorded attempts.
+ * Evidence is checked against the recording; tester counts, pages and whether an
+ * issue blocked anyone are derived from the cited steps, not from the model.
+ */
+async function findUxIssues(
+  run: RunRow,
+  cfg: ExperimentConfig,
+  rows: ResponseRow[],
+  steps: IssueStep[],
+  profiles: Map<string, PersonaProfile>,
+  names: Map<string, string>,
+): Promise<UxIssue[]> {
+  const attemptRows = rows.filter((r) => r.task_outcome && r.task_outcome !== "cancelled");
+  if (!attemptRows.length) return [];
+  const stepsOf = (id: string) => steps.filter((s) => s.response_id === id).sort((x, y) => x.step_index - y.step_index);
+  const attempts = attemptRows.map((r, i) => ({
+    ref: `A${i + 1}`,
+    persona: names.get(r.persona_snapshot_id) ?? "Participant",
+    task_position: r.question_position,
+    outcome: r.task_outcome!,
+    steps: stepsOf(r.id).map((s) => ({
+      n: s.step_index + 1,
+      action: [s.action_type, s.target_description, s.value ? `"${s.value}"` : null].filter(Boolean).join(" "),
+      page: pagePath(s.url_before),
+      outcome: s.outcome,
+      thought: s.ai_thought,
+      confusion: s.ai_confusion,
+      error: s.error,
+    })),
+  }));
+
+  // Screenshots of where attempts stopped, then of steps where a tester noted confusion.
+  const picks: { ref: string; path: string }[] = [];
+  const pick = (ref: string, s: IssueStep | undefined) => {
+    if (s?.screenshot_path && picks.length < MAX_ISSUE_SCREENSHOTS && !picks.some((p) => p.path === s.screenshot_path)) picks.push({ ref: `${ref}#${s.step_index + 1}`, path: s.screenshot_path });
+  };
+  attemptRows.forEach((r, i) => {
+    if (UNFINISHED_OUTCOMES.includes(r.task_outcome!)) pick(attempts[i].ref, [...stepsOf(r.id)].reverse().find((s) => s.screenshot_path));
+  });
+  attemptRows.forEach((r, i) => stepsOf(r.id).filter((s) => s.ai_confusion).forEach((s) => pick(attempts[i].ref, s)));
+  const screenshots: { step: string }[] = [];
+  const images: InlineImage[] = [];
+  for (const p of picks) {
+    if (!p.path.startsWith(`${run.owner_id}/`)) continue;
+    const { data } = await adminClient().storage.from("browser-shots").download(p.path);
+    if (!data) continue;
+    screenshots.push({ step: p.ref });
+    images.push({ mimeType: "image/jpeg", data: Buffer.from(await data.arrayBuffer()).toString("base64") });
+  }
+
+  const result = await analyzeUxIssues(
+    {
+      config: cfg,
+      personas: cfg.participants.map((p) => {
+        const profile = profiles.get(p.snapshot_id);
+        return { name: p.name, summary: profile ? personaSummary(profile) : "" };
+      }),
+      attempts,
+      screenshots,
+    },
+    images,
+  );
+  if (result.repaired) console.warn("[run-worker] ungrounded usability issues removed after retries:", result.repaired.slice(0, 200));
+
+  const byRef = new Map(attempts.map((att, i) => [att.ref, attemptRows[i]]));
+  const stepOf = (ref: string) => {
+    const p = parseStepRef(ref);
+    const r = p && byRef.get(p.attempt);
+    const s = r && steps.find((x) => x.response_id === r.id && x.step_index === p!.n - 1);
+    return r && s ? { response: r, step: s } : null;
+  };
+  const issues = result.data.issues.flatMap((issue): UxIssue[] => {
+    const hits = [...new Set(issue.evidence)].map(stepOf).filter((h): h is NonNullable<typeof h> => Boolean(h));
+    if (!hits.length) return [];
+    const attemptsHit = [...new Map(hits.map((h) => [h.response.id, h.response])).values()];
+    const blocked = attemptsHit.filter((r) => UNFINISHED_OUTCOMES.includes(r.task_outcome ?? "")).length;
+    const quote = issue.quotes.map((q) => ({ q, hit: stepOf(q.step) })).find((x) => x.hit);
+    return [
+      {
+        title: issue.title,
+        severity: settleSeverity(issue.severity, blocked),
+        category: issue.category,
+        task_positions: [...new Set(attemptsHit.map((r) => r.question_position))].sort((x, y) => x - y),
+        pages: [...new Set(hits.map((h) => pagePath(h.step.url_before)).filter(Boolean))].slice(0, 3),
+        what_happened: issue.what_happened,
+        quote: quote ? { text: quote.q.text, persona_snapshot_id: quote.hit!.response.persona_snapshot_id } : null,
+        suggested_fix: issue.suggested_fix,
+        evidence: hits.map((h) => ({ response_id: h.response.id, step_index: h.step.step_index })),
+        testers: new Set(attemptsHit.map((r) => r.persona_snapshot_id)).size,
+        blocked_attempts: blocked,
+      },
+    ];
+  });
+  return sortIssues(issues);
+}
+
 export function personaSummary(p: PersonaProfile) {
   return `${p.occupation}; ${p.experience_level}, ${p.technical_knowledge} technical knowledge, ${p.budget_sensitivity} budget sensitivity; motivated by ${p.motivations.slice(0, 2).join(", ")}; pain points: ${p.pain_points.slice(0, 2).join(", ")}`;
 }
@@ -467,6 +594,7 @@ async function buildReport(
   findings: { id: string; type: string; title: string; observation: string; interpretation: string | null; recommendation: string | null; importance: string; persona_snapshot_ids: string[] }[],
   rows: ResponseRow[],
   profiles: Map<string, PersonaProfile>,
+  uxIssues?: UxIssue[],
 ) {
   const a = adminClient();
   const refToId = new Map(findings.map((f, i) => [`F${i + 1}`, f.id]));
@@ -528,6 +656,7 @@ async function buildReport(
     opportunities: points(out.opportunities),
     recommended_actions: out.recommended_actions.map((r) => ({ ...r, finding_ids: ids(r.findings) })),
     validation_plan: out.validation_plan.map((v) => ({ ...v, finding_ids: ids(v.findings) })),
+    ...(uxIssues ? { ux_issues: uxIssues } : {}),
   };
 
   // The current run is still "analyzing", so it is not part of this count.

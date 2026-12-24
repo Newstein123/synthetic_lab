@@ -9,6 +9,7 @@ import { SENTIMENT_COLORS } from "@/components/reports/chart-colors";
 import { SentimentChart, SingleBarChart, type SentimentRow } from "@/components/reports/report-charts";
 import { ReportTabs, type ReportTab } from "@/components/reports/report-tabs";
 import { TaskResults } from "@/components/reports/task-results";
+import { SeverityBadge, UxIssueList } from "@/components/reports/ux-issue-list";
 import { StimulusGallery } from "@/components/stimuli/stimulus-gallery";
 import { buttonVariants } from "@/components/ui/button";
 import { requireSession } from "@/lib/auth";
@@ -20,6 +21,7 @@ import type { DECISION_STATUSES, ExperimentType, FindingType } from "@/lib/domai
 import { formatDate } from "@/lib/format";
 import type { ReportPoint } from "@/lib/research/report-types";
 import { getReport } from "@/lib/repo/reports";
+import { compareIssues, severityCounts, smoothTasks, type UxSeverity } from "@/lib/research/ux-issues";
 import { signedUrls } from "@/lib/repo/stimuli";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -83,6 +85,7 @@ function Stat({ label, value, hint }: { label: string; value: React.ReactNode; h
 }
 
 const PRIORITY_ORDER = { high: 0, medium: 1, low: 2 } as const;
+const ISSUE_PRIORITY: Record<UxSeverity, "high" | "medium" | "low"> = { blocker: "high", major: "medium", minor: "low" };
 
 export default async function ReportPage({ params }: PageProps<"/[lang]/reports/[id]">) {
   const { id } = await params;
@@ -91,7 +94,7 @@ export default async function ReportPage({ params }: PageProps<"/[lang]/reports/
   const dom = messages.domain;
   const locale = await getLocale();
   const { db } = await requireSession();
-  const { report, run, findings, responses, steps, decisions } = await orNotFound(getReport(db, id));
+  const { report, run, findings, responses, steps, decisions, previous } = await orNotFound(getReport(db, id));
   const s = report.sections;
   const lim = report.limitations;
   const cfg = run.experiment_config as unknown as ExperimentConfig;
@@ -122,6 +125,12 @@ export default async function ReportPage({ params }: PageProps<"/[lang]/reports/
   const actions = [...s.recommended_actions].sort((a, b) => PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority]);
   const attempts = responses.filter((r) => r.task_outcome && r.task_outcome !== "cancelled");
   const completedAttempts = attempts.filter((r) => r.task_outcome === "completed").length;
+  // Usability reports generated since issues were added are organised around them.
+  const issues = usability ? s.ux_issues : undefined;
+  const issueCounts = issues ? severityCounts(issues) : null;
+  const comparison = issues && previous ? compareIssues(issues, previous.issues) : null;
+  const smooth = issues ? smoothTasks(cfg.questions, attempts) : [];
+  const participants = cfg.participants.map((p) => ({ snapshot_id: p.snapshot_id, name: p.name }));
 
   // Chart data from the stored findings and responses.
   const byType = new Map<string, number>();
@@ -157,7 +166,9 @@ export default async function ReportPage({ params }: PageProps<"/[lang]/reports/
         <>
           <div className="grid gap-3 sm:grid-cols-4">
             <Stat label={t.stats.participants} value={lim.participants} />
-            {usability ? (
+            {issues ? (
+              <Stat label={t.stats.tasksCompleted} value={fmt(t.ux.tasksCompletedValue, { done: completedAttempts, total: attempts.length })} hint={t.ux.tasksCompletedHint} />
+            ) : usability ? (
               <Stat label={t.stats.tasksCompleted} value={`${completedAttempts}/${attempts.length}`} hint={t.stats.tasksCompletedHint} />
             ) : (
               <Stat
@@ -166,29 +177,91 @@ export default async function ReportPage({ params }: PageProps<"/[lang]/reports/
                 hint={lim.responses_failed ? fmt(t.stats.failed, { count: lim.responses_failed }) : undefined}
               />
             )}
-            <Stat label={t.stats.findings} value={findings.length} hint={fmt(t.stats.highImportance, { count: highFindings })} />
+            {issues && issueCounts ? (
+              <Stat label={t.ux.issuesFound} value={issues.length} hint={fmt(t.ux.issuesHint, issueCounts)} />
+            ) : (
+              <Stat label={t.stats.findings} value={findings.length} hint={fmt(t.stats.highImportance, { count: highFindings })} />
+            )}
             <Stat label={t.stats.recommendedActions} value={s.recommended_actions.length} />
           </div>
 
-          <div className={`rounded-xl p-5 ring-1 ${assessment.cls}`}>
-            <p className="text-xs font-medium tracking-wide uppercase opacity-80">{t.hypothesis}</p>
-            <p className="mt-1 font-medium">{s.research_objectives.hypothesis || t.noHypothesis}</p>
-            <p className="mt-3 text-sm">
-              <span className="font-semibold">{t.assessment[assessment.key]}:</span> {s.research_objectives.hypothesis_assessment.explanation}
-            </p>
-          </div>
+          {(!usability || s.research_objectives.hypothesis) && (
+            <div className={`rounded-xl p-5 ring-1 ${assessment.cls}`}>
+              <p className="text-xs font-medium tracking-wide uppercase opacity-80">{t.hypothesis}</p>
+              <p className="mt-1 font-medium">{s.research_objectives.hypothesis || t.noHypothesis}</p>
+              <p className="mt-3 text-sm">
+                <span className="font-semibold">{t.assessment[assessment.key]}:</span> {s.research_objectives.hypothesis_assessment.explanation}
+              </p>
+            </div>
+          )}
 
           <Panel title={t.summary}>
             <p className="leading-relaxed">{s.executive_summary}</p>
           </Panel>
 
+          {issues && (
+            <div className="grid gap-4 md:grid-cols-2">
+              <Panel title={t.ux.topIssues}>
+                {issues.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">{t.ux.noIssues}</p>
+                ) : (
+                  <ol className="space-y-2.5 text-sm">
+                    {issues.slice(0, 4).map((issue, i) => (
+                      <li key={i} className="flex items-start gap-2">
+                        <SeverityBadge severity={issue.severity} />
+                        <a href={`#issue-${i + 1}`} className="min-w-0 flex-1 hover:text-primary">
+                          <span className="font-medium">{issue.title}</span>
+                          <span className="block text-xs text-muted-foreground">{fmt(t.ux.testers, { count: issue.testers, total: cfg.participants.length })}</span>
+                        </a>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+                <a href="#tab-issues" className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-primary print:hidden">
+                  {t.ux.allIssues} <ArrowRight className="size-3" />
+                </a>
+              </Panel>
+              <Panel title={t.ux.workedWell}>
+                {smooth.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">{t.ux.nothingSmooth}</p>
+                ) : (
+                  <ul className="space-y-2 text-sm">
+                    {smooth.map((st) => (
+                      <li key={st.position} className="flex gap-2">
+                        <span className="mt-2 size-1.5 shrink-0 rounded-full bg-emerald-500" />
+                        <span>
+                          {plural(t.ux.workedWellItem, st.testers, { n: st.position + 1, steps: st.medianSteps })}
+                          <span className="block text-xs text-muted-foreground">{cfg.questions.find((q) => q.position === st.position)?.text}</span>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {comparison && previous && (
+                  <div className="mt-4 border-t pt-3 text-sm">
+                    <p className="font-medium">{fmt(t.ux.compareTitle, { n: previous.runNumber })}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {fmt(t.ux.compareLine, {
+                        new: comparison.changes.filter((c) => c === "new").length,
+                        recurring: comparison.changes.filter((c) => c === "recurring").length,
+                        notSeen: comparison.notSeen.length,
+                      })}
+                    </p>
+                  </div>
+                )}
+              </Panel>
+            </div>
+          )}
+
           <div className="grid gap-4 md:grid-cols-2">
-            <Panel title={t.topFindings}>
-              <Points items={s.key_findings} index={fIndex} limit={4} />
-              <a href="#tab-findings" className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-primary print:hidden">
-                {t.allFindings} <ArrowRight className="size-3" />
-              </a>
-            </Panel>
+            {!issues && (
+              <Panel title={t.topFindings}>
+                <Points items={s.key_findings} index={fIndex} limit={4} />
+                <a href="#tab-findings" className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-primary print:hidden">
+                  {t.allFindings} <ArrowRight className="size-3" />
+                </a>
+              </Panel>
+            )}
             <Panel title={t.whatNext}>
               <ul className="space-y-2.5 text-sm">
                 {actions.slice(0, 3).map((a, i) => (
@@ -226,64 +299,110 @@ export default async function ReportPage({ params }: PageProps<"/[lang]/reports/
         </>
       ),
     },
-    {
-      id: "findings",
-      label: t.tabs.findings,
-      count: findings.length,
-      content: (
-        <>
-          <Panel title={t.keyFindings}>
-            <Points items={s.key_findings} index={fIndex} />
-          </Panel>
-          <div className="grid gap-4 md:grid-cols-2">
-            {groups.map((g) => (
-              <Panel key={g.title} title={g.title}>
-                <Points items={g.items} index={fIndex} />
-              </Panel>
-            ))}
-          </div>
-          {s.pricing_positioning.length > 0 && (
-            <p className="text-xs text-muted-foreground">{t.pricingNote}</p>
-          )}
-          <details className="group rounded-xl border bg-card">
-            <summary className="flex cursor-pointer list-none items-center justify-between p-5 text-sm font-semibold">
-              {t.charts}
-              <ChevronDown className="size-4 transition-transform group-open:rotate-180" />
-            </summary>
-            <div className="grid gap-6 px-5 pb-5 md:grid-cols-2">
-              <div>
-                <h4 className="text-sm font-medium">{t.findingsByType}</h4>
-                <SingleBarChart data={typeData} valueLabel={t.findingsValue} />
-              </div>
-              <div>
-                <h4 className="text-sm font-medium">{t.concernsPerParticipant}</h4>
-                <SingleBarChart data={concernData} valueLabel={t.concernsValue} />
-              </div>
-              {!usability && (
-                <div className="md:col-span-2">
-                  <h4 className="text-sm font-medium">{t.sentimentByQuestion}</h4>
-                  <p className="mb-2 text-xs text-muted-foreground">{t.sentimentNote}</p>
-                  <SentimentChart data={sentimentData} />
+    ...(issues
+      ? [
+          {
+            id: "issues",
+            label: t.ux.tab,
+            count: issues.length,
+            content: (
+              <>
+                {issues.length === 0 ? (
+                  <p className="rounded-xl border bg-card p-5 text-sm text-muted-foreground">{t.ux.noIssues}</p>
+                ) : (
+                  <UxIssueList
+                    issues={issues}
+                    changes={comparison?.changes}
+                    previousRun={previous?.runNumber}
+                    participants={participants}
+                    responses={attempts}
+                    steps={steps}
+                    actions={issues.map((issue) =>
+                      decisionFor(fmt(t.ux.addToDecisions, { title: issue.title }), issue.what_happened, issue.suggested_fix, ISSUE_PRIORITY[issue.severity], []),
+                    )}
+                  />
+                )}
+                {comparison && previous && comparison.notSeen.length > 0 && (
+                  <Panel title={fmt(t.ux.notSeenTitle, { n: previous.runNumber })}>
+                    <p className="mb-3 text-xs text-muted-foreground">{t.ux.notSeenNote}</p>
+                    <ul className="space-y-2 text-sm">
+                      {comparison.notSeen.map((issue, i) => (
+                        <li key={i} className="flex items-start gap-2">
+                          <SeverityBadge severity={issue.severity} />
+                          <span>{issue.title}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    <Link href={`/reports/${previous.reportId}`} className="mt-3 inline-block text-xs font-medium text-primary print:hidden">
+                      {fmt(t.ux.openPrevious, { n: previous.runNumber })}
+                    </Link>
+                  </Panel>
+                )}
+                <p className="text-xs text-muted-foreground">{t.ux.issuesNote}</p>
+              </>
+            ),
+          },
+        ]
+      : [
+          {
+            id: "findings",
+            label: t.tabs.findings,
+            count: findings.length,
+            content: (
+              <>
+                <Panel title={t.keyFindings}>
+                  <Points items={s.key_findings} index={fIndex} />
+                </Panel>
+                <div className="grid gap-4 md:grid-cols-2">
+                  {groups.map((g) => (
+                    <Panel key={g.title} title={g.title}>
+                      <Points items={g.items} index={fIndex} />
+                    </Panel>
+                  ))}
                 </div>
-              )}
-            </div>
-          </details>
-        </>
-      ),
-    },
+                {s.pricing_positioning.length > 0 && (
+                  <p className="text-xs text-muted-foreground">{t.pricingNote}</p>
+                )}
+                <details className="group rounded-xl border bg-card">
+                  <summary className="flex cursor-pointer list-none items-center justify-between p-5 text-sm font-semibold">
+                    {t.charts}
+                    <ChevronDown className="size-4 transition-transform group-open:rotate-180" />
+                  </summary>
+                  <div className="grid gap-6 px-5 pb-5 md:grid-cols-2">
+                    <div>
+                      <h4 className="text-sm font-medium">{t.findingsByType}</h4>
+                      <SingleBarChart data={typeData} valueLabel={t.findingsValue} />
+                    </div>
+                    <div>
+                      <h4 className="text-sm font-medium">{t.concernsPerParticipant}</h4>
+                      <SingleBarChart data={concernData} valueLabel={t.concernsValue} />
+                    </div>
+                    {!usability && (
+                      <div className="md:col-span-2">
+                        <h4 className="text-sm font-medium">{t.sentimentByQuestion}</h4>
+                        <p className="mb-2 text-xs text-muted-foreground">{t.sentimentNote}</p>
+                        <SentimentChart data={sentimentData} />
+                      </div>
+                    )}
+                  </div>
+                </details>
+              </>
+            ),
+          }
+        ]),
     ...(usability
       ? [
           {
             id: "tasks",
-            label: t.tabs.tasks,
+            label: issues ? t.ux.tasksTab : t.tabs.tasks,
             count: attempts.length,
-            content: <TaskResults cfg={cfg} responses={responses} steps={steps} />,
+            content: <TaskResults cfg={cfg} responses={responses} steps={steps} withIssues={Boolean(issues)} />,
           },
         ]
       : []),
     {
       id: "customers",
-      label: t.tabs.customers,
+      label: issues ? t.ux.testersTab : t.tabs.customers,
       count: s.segments.length,
       content: (
         <>

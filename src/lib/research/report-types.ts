@@ -1,4 +1,5 @@
 import type { ReportOutput } from "@/lib/ai/report-generator";
+import type { UxIssue } from "./ux-issues";
 
 /** A narrative point whose claims cite finding ids (uuids). */
 export interface ReportPoint {
@@ -48,6 +49,8 @@ export interface ReportSections {
   opportunities: ReportPoint[];
   recommended_actions: { title: string; description: string; priority: "high" | "medium" | "low"; finding_ids: string[] }[];
   validation_plan: { assumption: string; method: string; participants: string; success_signal: string; finding_ids: string[] }[];
+  /** Usability tests only; absent on reports generated before issues were added. */
+  ux_issues?: UxIssue[];
 }
 
 export interface ReportLimitations {

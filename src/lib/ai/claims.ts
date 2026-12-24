@@ -31,7 +31,7 @@ export function findStatisticalClaims(text: string): string[] {
  */
 export function findParticipantCounts(text: string, total: number): { phrase: string; count: number; of: number | null }[] {
   const out: { phrase: string; count: number; of: number | null }[] = [];
-  const noun = String.raw`(?:synthetic\s+|simulated\s+|AI\s+)?(?:participants?|personas?|respondents?)`;
+  const noun = String.raw`(?:synthetic\s+|simulated\s+|AI\s+)?(?:participants?|personas?|respondents?|testers?)`;
   const ofPattern = new RegExp(String.raw`\b${NUM}\s+(?:out\s+)?of\s+(?:the\s+)?${NUM}\s+${noun}`, "gi");
   for (const m of text.matchAll(ofPattern)) {
     const count = toNumber(m[1]);

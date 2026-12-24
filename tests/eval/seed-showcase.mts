@@ -5,6 +5,7 @@
  *
  *   npm run seed:showcase -- --email you@example.com              # 5 interview projects + Sauce Demo usability project
  *   npm run seed:showcase -- --email you@example.com --skip-browser
+ *   npm run seed:showcase -- --email you@example.com --browser-only
  *
  * Interview runs are processed here. Usability runs are queued for the browser worker
  * (npm run worker must be running). Local development only: it signs in with a magic link
@@ -21,7 +22,9 @@ try {
 }
 delete process.env.AI_PROVIDER;
 
-const { values } = parseArgs({ options: { email: { type: "string" }, "skip-browser": { type: "boolean", default: false } } });
+const { values } = parseArgs({
+  options: { email: { type: "string" }, "skip-browser": { type: "boolean", default: false }, "browser-only": { type: "boolean", default: false } },
+});
 if (!values.email) {
   console.error("Usage: npm run seed:showcase -- --email you@example.com");
   process.exit(1);
@@ -61,7 +64,7 @@ const { INTERVIEW_SCENARIOS } = await import("./interview");
 const { BROWSER_PERSONAS } = await import("./browser");
 
 // ── Interview projects ──────────────────────────────────────────────────
-for (const s of INTERVIEW_SCENARIOS) {
+for (const s of values["browser-only"] ? [] : INTERVIEW_SCENARIOS) {
   const c = s.config;
   const project = await createProject(session, {
     name: c.project.name,
