@@ -1,13 +1,18 @@
 import { requireApiSession } from "@/lib/auth";
 import { hasDemoProject, removeDemoData, seedDemo } from "@/lib/demo/seed";
+import { seedUsabilityDemo } from "@/lib/demo/usability-demo";
 import { ConflictError } from "@/lib/errors";
 import { handler, json } from "@/lib/http";
 
-/** Loads the labelled InvoicePro demo project into the signed-in user's workspace. */
+/**
+ * Loads the labelled demo projects into the signed-in user's workspace: a recorded usability
+ * test (opened first) and the pre-written InvoicePro interview study.
+ */
 export const POST = handler(async () => {
   const session = await requireApiSession();
-  if (await hasDemoProject(session)) throw new ConflictError("The demo project is already loaded.");
-  const project = await seedDemo(session);
+  if (await hasDemoProject(session)) throw new ConflictError("The demo projects are already loaded.");
+  await seedDemo(session);
+  const project = await seedUsabilityDemo(session);
   return json({ project }, 201);
 });
 

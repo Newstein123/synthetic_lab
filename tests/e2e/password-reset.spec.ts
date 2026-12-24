@@ -4,7 +4,11 @@ import { findEmailLink, signUpAndConfirm } from "./mailhog";
 test("signed-out visitors see the landing page at /", async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Find the holes in your product idea");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Watch AI testers try your website");
+  // Terms and privacy are public pages, linked from the footer.
+  await page.getByRole("link", { name: "Privacy", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Privacy policy" })).toBeVisible();
+  await page.goto("/");
   await page.getByRole("link", { name: "Start free", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
 });

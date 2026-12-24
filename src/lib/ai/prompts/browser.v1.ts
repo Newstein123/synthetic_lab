@@ -25,6 +25,8 @@ export interface VerifierInput {
   task: BrowserTask;
   claim: string;
   observation: Observation;
+  /** What the tester noted on earlier pages of this attempt, oldest first. */
+  notes: string[];
 }
 
 function personaBlock(p: PersonaProfile) {
@@ -40,7 +42,7 @@ Behavioral characteristics (follow these closely): ${p.behavioral_traits.join(";
 
 export const browserPlannerPrompt: PromptSpec<PlannerInput> = {
   id: "browser-planner",
-  version: "v1",
+  version: "v2",
   system: `You control a real web browser on behalf of a synthetic user in a usability test.
 Each turn you receive the persona, the current task, the recent action history, a list of interactive elements
 (each with a handle like [e12]) and a screenshot. Choose exactly ONE next action.
@@ -60,6 +62,13 @@ Rules:
 - Avoid destructive or financial actions (delete, pay, cancel subscription) unless the task explicitly requires it.
 - Choose finish with task_status "completed" only when the task's completion condition is visibly met.
 - Choose finish with task_status "failed" if the persona would realistically give up.
+- observation_summary is your notebook: write down the exact values that matter for the task (prices, names,
+  counts, messages) as you see them. When a task asks you to check or compare something, record each value on
+  the page where you see it, and only say they match if you recorded both. Never claim a check you did not do.
+- A field marked "MARKED INVALID by the site" means the site rejected what you entered: say so in confusion and
+  try a different value if the persona would.
+- If something looks wrong even though you can continue (an implausible value, a broken image, a price that
+  changed between pages, overlapping or misaligned elements, an error message), describe it in confusion.
 - If an action did not have the expected effect, do not repeat it blindly; reconsider.
 - Report confusion honestly in the persona's voice when labels, errors or layout are unclear.`,
   render: (i) => `${personaBlock(i.persona)}
@@ -87,13 +96,20 @@ The screenshot of the current viewport is attached. Return your next action as J
 
 export const browserVerifierPrompt: PromptSpec<VerifierInput> = {
   id: "browser-verifier",
-  version: "v1",
+  version: "v2",
   system: `You verify whether a usability-test task was completed, using ONLY the evidence provided
-(page text, element list and screenshot). Do not assume anything that is not visible.
-Quote the exact visible text or URL that proves or disproves completion in "evidence".`,
+(page text, element list, screenshot, and the tester's notes from earlier pages of this attempt).
+Do not assume anything that is not visible or noted.
+Quote the exact visible text or URL that proves or disproves completion in "evidence".
+Then check the tester's claim itself: list in "unsupported_claims" every statement in it that neither the
+current page nor the earlier notes show, especially claims that two values match, that something was checked or
+compared, or that something looked correct. Return an empty list when everything claimed is shown.`,
   render: (i) => `Task: ${i.task.text}
 Completion condition: ${i.task.success_criteria}
 The synthetic user claims: "${i.claim}"
+
+TESTER'S NOTES FROM EARLIER PAGES (oldest first):
+${i.notes.length ? i.notes.join("\n") : "(none)"}
 
 CURRENT PAGE:
 ${formatObservation(i.observation)}

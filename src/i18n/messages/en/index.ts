@@ -4,6 +4,7 @@ import decisions from "./decisions";
 import domain from "./domain";
 import experiments from "./experiments";
 import landing from "./landing";
+import legal from "./legal";
 import meta from "./meta";
 import overview from "./overview";
 import personas from "./personas";
@@ -13,5 +14,5 @@ import runs from "./runs";
 import settings from "./settings";
 import shell from "./shell";
 
-const en = { auth, common, decisions, domain, experiments, landing, meta, overview, personas, projects, reports, runs, settings, shell };
+const en = { auth, common, decisions, domain, experiments, landing, legal, meta, overview, personas, projects, reports, runs, settings, shell };
 export default en;

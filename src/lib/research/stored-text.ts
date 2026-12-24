@@ -64,6 +64,12 @@ const en = {
   finalNote: (thought: string) => `Participant's final note: "${thought}"`,
   confusionNoted: (items: string[]) => `Confusion noted: ${items.join(" | ")}`,
   pagesVisited: (path: string) => `Pages visited: ${path}`,
+  blockedAttempt: (wall: string) =>
+    `Blocked: the site showed ${wall} to the AI tester, so the task could not be tried. This is not a usability problem.`,
+  blockedWarning: (n: number, total: number) =>
+    `${n} of ${total} task attempts were stopped by the site's bot protection and are not counted as usability problems. Let SyntheticLab through in the project's website settings, or test a staging site.`,
+  allBlocked:
+    "Every task attempt was stopped by the site's bot protection, so there is nothing to analyse. Let SyntheticLab through in the project's website settings, or test a staging site.",
 };
 
 const JA_OUTCOME: Record<string, string> = {
@@ -130,6 +136,11 @@ const ja: typeof en = {
   finalNote: (thought) => `参加者の最後のコメント：「${thought}」`,
   confusionNoted: (items) => `混乱した点：${items.join(" | ")}`,
   pagesVisited: (path) => `訪れたページ：${path}`,
+  blockedAttempt: (wall) => `ブロック：サイトがAIテスターに${wall}を表示したため、タスクを試せませんでした。これはユーザビリティの問題ではありません。`,
+  blockedWarning: (n, total) =>
+    `${total}件中${n}件のタスク試行がサイトのボット対策で止められたため、ユーザビリティの問題には含めていません。プロジェクトのウェブサイト設定でSyntheticLabを通過させるか、ステージングサイトをテストしてください。`,
+  allBlocked:
+    "すべてのタスク試行がサイトのボット対策で止められたため、分析できるものがありません。プロジェクトのウェブサイト設定でSyntheticLabを通過させるか、ステージングサイトをテストしてください。",
 };
 
 /** Text the server stores with research results, in the project's research language. */

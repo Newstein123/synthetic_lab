@@ -15,6 +15,7 @@ test("Japanese: switch language, sign up, create a Japanese project and experime
   await page.getByLabel("名前").fill("山田 花子");
   await page.getByLabel("メールアドレス").fill(email);
   await page.getByLabel("パスワード").fill("correct-horse-42");
+  await page.getByLabel(/利用規約/).check();
   await page.getByRole("button", { name: "アカウントを作成" }).click();
   await expect(page.getByText(`${email} に確認リンクを送信しました`)).toBeVisible();
   await page.goto(await findEmailLink(email, /\/auth\/v1\/verify/));

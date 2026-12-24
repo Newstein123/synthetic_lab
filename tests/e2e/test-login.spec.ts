@@ -2,10 +2,10 @@ import { expect, test } from "@playwright/test";
 import { signUpAndConfirm } from "./mailhog";
 
 /*
- * Saved test login: recording requests reach the worker, a session file can be
- * uploaded (only the site's cookies are kept), and a usability test that starts
- * logged in reaches a page that requires login. The fixture's login button
- * stands in for a social login provider.
+ * Saved test login: the worker's hidden browser is shown in the app and signed in from
+ * there, a session file can be uploaded (only the site's cookies are kept), and a usability
+ * test that starts logged in reaches a page that requires login. The fixture's login
+ * button stands in for a social login provider.
  */
 test("saved test login: record request, upload, and a logged-in usability test", async ({ page }) => {
   await signUpAndConfirm(page, `login-${Date.now()}@example.test`, "correct-horse-46");
@@ -21,13 +21,32 @@ test("saved test login: record request, upload, and a logged-in usability test",
   await page.getByRole("button", { name: "Save website" }).click();
   await expect(page.getByText("Authorization confirmed")).toBeVisible();
 
-  // Recording: the worker opens a (headless, in tests) window; saving before signing in is refused.
+  // Recording: the worker's hidden browser is shown here and driven from the page.
   await page.getByRole("button", { name: "Record test login" }).click();
-  await expect(page.getByText(/A browser window is open/)).toBeVisible({ timeout: 20_000 });
-  await page.getByRole("button", { name: "Save session" }).click();
-  await expect(page.getByText("No login cookies for localhost yet. Finish signing in, then save again.")).toBeVisible({ timeout: 15_000 });
-  await page.getByRole("button", { name: "Cancel" }).click();
-  await expect(page.getByText("Cancelled by the user.")).toBeVisible();
+  const live = page.getByRole("dialog", { name: "Sign in to your test site" });
+  await expect(live.getByRole("img", { name: "Live view of your test site" })).toBeVisible({ timeout: 30_000 });
+  // Saving before signing in is refused.
+  await live.getByRole("button", { name: "I'm signed in: save session" }).click();
+  await expect(live.getByText("No login cookies for localhost yet. Finish signing in, then save again.")).toBeVisible({ timeout: 15_000 });
+  // Keyboard input reaches the hidden browser: Home → My account → log in → "Continue with Acme ID".
+  const press = async (key: "Tab" | "Enter", times = 1) => {
+    for (let i = 0; i < times; i++) await live.getByRole("button", { name: key, exact: true }).click();
+  };
+  await press("Tab", 4);
+  await press("Enter");
+  await expect(live.getByText(/\/account\.html$/)).toBeVisible({ timeout: 15_000 });
+  await press("Tab", 2);
+  await press("Enter");
+  await expect(live.getByText(/\/login\.html$/)).toBeVisible({ timeout: 15_000 });
+  await press("Tab", 2);
+  await press("Enter");
+  await expect(live.getByText(/\/account\.html$/)).toBeVisible({ timeout: 15_000 });
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/live-login.png` });
+  await live.getByRole("button", { name: "I'm signed in: save session" }).click();
+  await expect(page.getByText(/Active · 1 cookie for localhost/)).toBeVisible({ timeout: 15_000 });
+  page.once("dialog", (d) => d.accept());
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page.getByText("Saved test login deleted")).toBeVisible();
 
   // Upload: identity-provider cookies are dropped, the site's cookie is kept.
   const state = {

@@ -6,6 +6,10 @@ const settings = {
   signedInAs: "Signed in as",
   database: "Database",
   databaseValue: "Supabase (Postgres, row-level security)",
+  worker: "Browser worker (usability tests)",
+  workerOnline: "Online",
+  workerOffline: "Offline · last seen {when}",
+  workerNever: "Not seen yet",
   aiProvider: "AI provider",
   mockProvider: "Mock provider (testing only)",
   notConfigured: "Not configured",
@@ -24,8 +28,20 @@ const settings = {
     timeout: "Model call timeout",
   },
   seconds: "{count}s",
+  usage: {
+    title: "Usage this month",
+    description: "AI model calls made for your research, and browser task attempts. Limits reset on the 1st of each month (UTC).",
+    cost: "Estimated AI cost",
+    attempts: "Browser task attempts",
+    ofLimit: "{used} of {limit}",
+    resets: "When a limit is reached, new runs can't start until the 1st.",
+    calls: "AI model calls",
+    inputTokens: "Input tokens",
+    outputTokens: "Output tokens",
+    priceNote: "Cost is an estimate at {input} per million input tokens and {output} per million output tokens.",
+  },
   demoData: "Demo data",
   demoDataDescription:
-    "The InvoicePro demo is pre-written example content for presentations. It is labelled as demo data everywhere and never presented as Gemini output.",
+    "Two labelled demo projects: a recorded copy of a real usability test on Sauce Labs' practice shop, and the pre-written InvoicePro interview study. Nothing in them is run for your account.",
 };
 export default settings;

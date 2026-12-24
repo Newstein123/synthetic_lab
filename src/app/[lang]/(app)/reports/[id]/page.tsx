@@ -307,7 +307,7 @@ export default async function ReportPage({ params }: PageProps<"/[lang]/reports/
             count: issues.length,
             content: (
               <>
-                {issues.length === 0 ? (
+                {issues.length === 0 && !s.ux_unfinished?.length ? (
                   <p className="rounded-xl border bg-card p-5 text-sm text-muted-foreground">{t.ux.noIssues}</p>
                 ) : (
                   <UxIssueList
@@ -317,6 +317,7 @@ export default async function ReportPage({ params }: PageProps<"/[lang]/reports/
                     participants={participants}
                     responses={attempts}
                     steps={steps}
+                    unfinished={s.ux_unfinished}
                     actions={issues.map((issue) =>
                       decisionFor(fmt(t.ux.addToDecisions, { title: issue.title }), issue.what_happened, issue.suggested_fix, ISSUE_PRIORITY[issue.severity], []),
                     )}
@@ -623,6 +624,7 @@ export default async function ReportPage({ params }: PageProps<"/[lang]/reports/
                   <span className="break-all">{cfg.target.url}</span>
                 </p>
               )}
+              {cfg.target?.auto_approve && <p className="text-xs text-muted-foreground">{t.autoApproved}</p>}
               <div>
                 <p className="font-medium">{usability ? t.tasks : t.questionsAsked}</p>
                 <ol className="mt-1 list-decimal space-y-0.5 pl-5">
@@ -678,7 +680,11 @@ export default async function ReportPage({ params }: PageProps<"/[lang]/reports/
           <SyntheticBadge className="shrink-0" />
           <span>{t.syntheticDisclaimer}</span>
         </p>
-        {report.generated_by === "demo" && <DemoBanner>{t.demoBanner}</DemoBanner>}
+        {report.generated_by === "demo" && (
+          <DemoBanner>
+            {cfg.recorded ? fmt(t.recordedBanner, { date: formatDate(cfg.recorded.date, locale), model: cfg.recorded.model, site: cfg.recorded.site }) : t.demoBanner}
+          </DemoBanner>
+        )}
         {report.generated_by === "mock" && (
           <DemoBanner>{t.mockBanner}</DemoBanner>
         )}

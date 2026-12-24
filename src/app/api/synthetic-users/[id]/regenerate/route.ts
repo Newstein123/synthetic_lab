@@ -3,6 +3,7 @@ import { requireApiSession } from "@/lib/auth";
 import { toProfile, type ResearchLanguage } from "@/lib/domain";
 import { handler, json, readJson } from "@/lib/http";
 import { aiRateLimit } from "@/lib/rate-limit";
+import { assertWithinAiBudget, enterAiUsage } from "@/lib/ai/usage";
 import { getProject } from "@/lib/repo/projects";
 import { getPersona, listPersonas } from "@/lib/repo/personas";
 import { personaRegenerateInput } from "@/lib/validation";
@@ -14,6 +15,8 @@ import { personaRegenerateInput } from "@/lib/validation";
 export const POST = handler(async (req: Request, ctx: RouteContext<"/api/synthetic-users/[id]/regenerate">) => {
   const session = await requireApiSession();
   await aiRateLimit(session.db);
+  await assertWithinAiBudget(session.db);
+  enterAiUsage({ ownerId: session.userId });
   const { id } = await ctx.params;
   const { instruction } = personaRegenerateInput.parse(await readJson(req));
   const persona = await getPersona(session.db, id);

@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { isLocale, LOCALE_COOKIE, pickLocale } from "@/i18n/config";
 
-const PUBLIC_PATHS = ["/welcome", "/login", "/signup", "/forgot-password", "/auth"];
+const PUBLIC_PATHS = ["/welcome", "/login", "/signup", "/forgot-password", "/auth", "/terms", "/privacy"];
 const ONE_YEAR = 60 * 60 * 24 * 365;
 
 /**

@@ -6,7 +6,8 @@ import type { StepView } from "@/components/runs/usability";
 import { useMessages } from "@/i18n/client";
 import { fmt, plural } from "@/i18n/format";
 import type { ResponseRow } from "@/lib/db/types";
-import type { IssueChange, UxIssue, UxSeverity } from "@/lib/research/ux-issues";
+import type { IssueChange, UxIssue, UxSeverity, UxUnfinishedAttempt } from "@/lib/research/ux-issues";
+import { TaskOutcomeBadge } from "@/components/runs/task-outcome-badge";
 import { cn } from "@/lib/utils";
 import { AttemptViewer, screenshotSteps, type OpenAttempt } from "./attempt-screens";
 
@@ -36,8 +37,11 @@ export function UxIssueList({
   responses,
   steps,
   actions,
+  unfinished = [],
 }: {
   issues: UxIssue[];
+  /** Attempts that did not finish and that no issue cites. */
+  unfinished?: UxUnfinishedAttempt[];
   changes?: IssueChange[];
   previousRun?: number;
   participants: { snapshot_id: string; name: string }[];
@@ -68,6 +72,7 @@ export function UxIssueList({
 
   return (
     <div className="space-y-4">
+      {issues.length === 0 && <p className="rounded-xl border bg-card p-5 text-sm text-muted-foreground">{t.noIssues}</p>}
       {issues.map((issue, i) => {
         const first = issue.evidence[0];
         const shot = steps.find((s) => s.response_id === first?.response_id && s.step_index === first.step_index && s.screenshot_url);
@@ -171,6 +176,31 @@ export function UxIssueList({
           </article>
         );
       })}
+      {unfinished.length > 0 && (
+        <section className="space-y-2 rounded-xl border bg-card p-4 print:break-inside-avoid">
+          <h3 className="text-sm font-semibold">{t.unfinishedTitle}</h3>
+          <p className="text-xs text-muted-foreground">{t.unfinishedHint}</p>
+          <ul className="divide-y text-sm">
+            {unfinished.map((u) => {
+              const r = responseById.get(u.response_id);
+              if (!r) return null;
+              const target = openAt(r.id, Number.MAX_SAFE_INTEGER);
+              return (
+                <li key={u.response_id} className="flex flex-wrap items-start gap-x-3 gap-y-1 py-2">
+                  <span className="font-medium">{fmt(t.evidenceAttempt, { name: names.get(r.persona_snapshot_id) ?? "", task: r.question_position + 1 })}</span>
+                  <TaskOutcomeBadge outcome={r.task_outcome} />
+                  <span className={cn("min-w-0 flex-1 basis-60", u.reason ? "text-muted-foreground" : "text-amber-800")}>{u.reason ?? t.unexplained}</span>
+                  {target && (
+                    <button type="button" onClick={() => setOpen(target)} className="inline-flex items-center gap-1 text-xs font-medium text-primary print:hidden">
+                      <Play className="size-3" aria-hidden /> {t.replay}
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
       <AttemptViewer participants={participants} responses={responses} steps={steps} open={open} setOpen={setOpen} />
     </div>
   );

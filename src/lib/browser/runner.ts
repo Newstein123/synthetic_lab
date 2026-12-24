@@ -3,6 +3,7 @@ import { AiUnavailableError } from "@/lib/ai/gemini-client";
 import { config } from "@/lib/config";
 import type { ExperimentConfig, ResponseRow, RunRow } from "@/lib/db/types";
 import { personaProfile, type PersonaProfile } from "@/lib/domain";
+import { withAiUsage } from "@/lib/ai/usage";
 import { storedText } from "@/lib/research/stored-text";
 import { analyzeRun } from "@/lib/research/run-worker";
 import { adminClient } from "@/lib/supabase/admin";
@@ -23,7 +24,12 @@ const SHOTS = "browser-shots";
 
 class StartPageBlockedError extends Error {}
 
-export async function executeBrowserRun(run: RunRow, workerId: string) {
+export function executeBrowserRun(run: RunRow, workerId: string) {
+  // Model calls made for this run count against its owner's usage.
+  return withAiUsage({ ownerId: run.owner_id, projectId: run.project_id, runId: run.id }, () => browserRun(run, workerId));
+}
+
+async function browserRun(run: RunRow, workerId: string) {
   const a = adminClient();
   const cfg = run.experiment_config as unknown as ExperimentConfig;
   if (!cfg.target) throw new Error("Run has no usability target");
@@ -81,6 +87,10 @@ export async function executeBrowserRun(run: RunRow, workerId: string) {
       }
     }
 
+    // Read live, so a regenerated value applies to the next run without editing the experiment.
+    const { data: access } = await a.from("projects").select("test_access_token").eq("id", run.project_id).eq("owner_id", owner).single();
+    const accessToken = access?.test_access_token ?? null;
+
     let stop = false;
     const queue = snapshotIds.map((id) => items.filter((i) => i.persona_snapshot_id === id));
     await Promise.all(
@@ -88,7 +98,7 @@ export async function executeBrowserRun(run: RunRow, workerId: string) {
         while (queue.length && !stop) {
           const group = queue.shift()!;
           const persona = profiles.get(group[0].persona_snapshot_id)!;
-          const result = await runPersona({ run, cfg, persona, group, cancelled, progress, saved });
+          const result = await runPersona({ run, cfg, persona, group, cancelled, progress, saved, accessToken });
           if (result === "cancelled") stop = true;
         }
       }),
@@ -120,10 +130,14 @@ export async function executeBrowserRun(run: RunRow, workerId: string) {
   }
 }
 
+/**
+ * Synthetic identity for forms. example.com is reserved for documentation (RFC 2606), so mail to it is
+ * never delivered, yet sites accept it, unlike the .test top-level domain many email checks reject.
+ */
 function testIdentity(persona: PersonaProfile, runId: string) {
   const slug = persona.name.toLowerCase().replace(/[^a-z]+/g, ".").replace(/^\.|\.$/g, "") || "user";
   const suffix = runId.slice(0, 6);
-  return { name: persona.name, email: `${slug}.${suffix}@example.test`, password: `Synth${suffix}9!` };
+  return { name: persona.name, email: `${slug}.${suffix}@example.com`, password: `Synth${suffix}9!` };
 }
 
 async function runPersona(ctx: {
@@ -134,18 +148,30 @@ async function runPersona(ctx: {
   cancelled: () => Promise<boolean>;
   progress: () => Promise<void>;
   saved?: StorageState;
+  accessToken: string | null;
 }): Promise<"done" | "cancelled"> {
   const { run, cfg, persona, group } = ctx;
   const a = adminClient();
   const identity = testIdentity(persona, run.id);
   let session: GuardedSession | null = null;
   try {
-    session = await GuardedSession.create(cfg.target!.allowed_domains, { storageState: ctx.saved });
+    session = await GuardedSession.create(cfg.target!.allowed_domains, { storageState: ctx.saved, accessToken: ctx.accessToken });
     await session.goto(cfg.target!.url);
     await session.settle();
     // If the start page itself was blocked (e.g. a login wall on another domain), there is nothing to test.
     const blocked = session.events.find((e) => e.kind === "blocked_navigation" || e.kind === "blocked_redirect");
     if (blocked) throw new StartPageBlockedError(`The start page could not be opened: ${blocked.detail}`);
+    // A bot check on the start page stops every task for this tester; no model calls are made.
+    const wall = await session.botWall();
+    if (wall) {
+      const narrative = storedText(cfg.project.research_language).blockedAttempt(wall);
+      await a
+        .from("simulation_responses")
+        .update({ status: "completed", task_outcome: "blocked", steps_taken: 0, response: narrative, completed_at: new Date().toISOString() })
+        .in("id", group.filter((g) => g.status !== "completed" && g.status !== "failed").map((g) => g.id));
+      await ctx.progress();
+      return "done";
+    }
     for (const item of group) {
       if (item.status === "completed" || item.status === "failed") continue;
       if (await ctx.cancelled()) return "cancelled";
@@ -219,6 +245,8 @@ async function runTask(ctx: {
         await a.from("browser_steps").update(patch).eq("id", id);
       },
       requestApproval: async (stepId, description) => {
+        // The owner pre-approved risky clicks on their own test site for this run.
+        if (cfg.target?.auto_approve) return "approved";
         await a
           .from("simulation_responses")
           .update({ pending_approval: { step_id: stepId, description, requested_at: new Date().toISOString() }, approval_decision: null })

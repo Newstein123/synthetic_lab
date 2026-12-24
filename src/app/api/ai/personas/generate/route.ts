@@ -2,6 +2,7 @@ import { generatePersonas } from "@/lib/ai/persona-generator";
 import { requireApiSession } from "@/lib/auth";
 import { handler, json, readJson } from "@/lib/http";
 import { aiRateLimit } from "@/lib/rate-limit";
+import { assertWithinAiBudget, enterAiUsage } from "@/lib/ai/usage";
 import { findSimilarPersonas } from "@/lib/research/diversity";
 import { getProject } from "@/lib/repo/projects";
 import { listPersonas } from "@/lib/repo/personas";
@@ -12,6 +13,8 @@ import { personaGenerateInput } from "@/lib/validation";
 export const POST = handler(async (req: Request) => {
   const session = await requireApiSession();
   await aiRateLimit(session.db);
+  await assertWithinAiBudget(session.db);
+  enterAiUsage({ ownerId: session.userId });
   const input = personaGenerateInput.parse(await readJson(req));
   const [project, existing] = await Promise.all([
     getProject(session.db, input.project_id),

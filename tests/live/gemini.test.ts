@@ -160,7 +160,7 @@ describe.runIf(process.env.GEMINI_API_KEY)("live Gemini browser agent", () => {
           continue;
         }
         if (v.action.type === "finish") {
-          const verdict = (await verifyTaskCompletion({ task, claim: plan.thought, observation: obs }, shot)).data;
+          const verdict = (await verifyTaskCompletion({ task, claim: plan.thought, observation: obs, notes: [] }, shot)).data;
           completed = v.action.status === "completed" && verdict.completed;
           console.log(`step ${step}: finish(${v.action.status}) verified=${verdict.completed} — ${verdict.evidence}`);
           break;

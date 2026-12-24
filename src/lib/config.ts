@@ -27,13 +27,24 @@ export const config = {
   get allowLocalTargets() {
     return process.env.SYNTHETICLAB_ALLOW_LOCAL_TARGETS === "true";
   },
+  /** Public contact address shown on the terms and privacy pages. */
+  get contactEmail() {
+    return process.env.SYNTHETICLAB_CONTACT_EMAIL ?? "";
+  },
+  /** Fixed outgoing IP addresses of the browser worker (comma separated), shown to owners to allowlist. */
+  get testerIpAddresses() {
+    return (process.env.SYNTHETICLAB_EGRESS_IPS ?? "")
+      .split(",")
+      .map((ip) => ip.trim())
+      .filter(Boolean);
+  },
   /**
-   * "Record test login" opens a visible browser window on the worker, so it only works where a person
-   * can see the worker's screen. Off by default in production; set on both the app and the worker.
+   * "Record test login": the worker's hidden browser is shown and controlled inside the app.
+   * On by default; set SYNTHETICLAB_LOGIN_RECORDING=false on both the app and the worker to turn it off.
    */
   get loginRecording() {
     const flag = process.env.SYNTHETICLAB_LOGIN_RECORDING ?? process.env.WORKER_LOGIN_RECORDING;
-    return (flag ?? (process.env.NODE_ENV === "production" ? "false" : "true")) === "true";
+    return (flag ?? "true") === "true";
   },
   get supabaseUrl() {
     return process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
@@ -44,12 +55,29 @@ export const config = {
   get supabaseServiceRoleKey() {
     return process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
   },
+  /** Model prices used to estimate cost (US dollars per million tokens; defaults are gemini-2.5-flash list prices). */
+  pricing: {
+    get inputPerMillion() {
+      return Number(process.env.GEMINI_PRICE_INPUT_PER_M ?? 0.3);
+    },
+    get outputPerMillion() {
+      return Number(process.env.GEMINI_PRICE_OUTPUT_PER_M ?? 2.5);
+    },
+  },
   limits: {
     get maxParticipants() {
       return int("SYNTHETICLAB_MAX_PARTICIPANTS", 8);
     },
     get maxQuestions() {
       return int("SYNTHETICLAB_MAX_QUESTIONS", 12);
+    },
+    /** Estimated AI spend per account per calendar month (US dollars); 0 turns the limit off. */
+    get monthlyAiBudgetUsd() {
+      return Number(process.env.SYNTHETICLAB_MONTHLY_AI_BUDGET_USD ?? 20);
+    },
+    /** Browser task attempts per account per calendar month; 0 turns the limit off. */
+    get monthlyTaskAttempts() {
+      return int("SYNTHETICLAB_MONTHLY_TASK_ATTEMPTS", 500);
     },
     get maxConcurrentRuns() {
       return int("SYNTHETICLAB_MAX_CONCURRENT_RUNS", 3);

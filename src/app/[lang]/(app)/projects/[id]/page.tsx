@@ -10,6 +10,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { fmt } from "@/i18n/format";
 import { getMessages } from "@/i18n/server";
+import { config } from "@/lib/config";
 import { requireSession } from "@/lib/auth";
 import { orNotFound } from "@/lib/db/util";
 import type { PRODUCT_STAGES, ResearchLanguage } from "@/lib/domain";
@@ -92,7 +93,7 @@ export default async function ProjectPage({ params }: PageProps<"/[lang]/project
 
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-1">
-        <TestTargetCard projectId={project.id} target={project} session={testSession} />
+        <TestTargetCard projectId={project.id} target={project} session={testSession} egressIps={config.testerIpAddresses} />
         <Card>
           <CardHeader>
             <CardTitle>{t.researchContext}</CardTitle>

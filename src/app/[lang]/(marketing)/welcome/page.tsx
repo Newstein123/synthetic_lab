@@ -40,40 +40,23 @@ export default async function LandingPage() {
             <em className="text-[#8a3b1f]">{t.headlineEmphasis}</em>
             {t.headlineAfter}
           </h1>
-          <p className="mt-6 max-w-lg text-lg text-[#6d675b]">
-            {t.subhead}
-          </p>
+          <p className="mt-6 max-w-xl text-lg text-[#6d675b]">{t.subhead}</p>
           <Link href="/signup" className="mt-8 inline-block rounded-full bg-[#1d1c1a] px-6 py-3 text-[#f4f1e9] hover:bg-black">
             {t.heroCta}
           </Link>
         </section>
 
-        <section className="grid gap-12 border-t border-[#d8d1c1] py-14 lg:grid-cols-2">
-          <div>
-            <p className={label}>{t.interview}</p>
-            <h2 className={`${heading} mt-3`}>{t.interviewQuestion}</h2>
-            <ul className="mt-6 space-y-4">
-              {t.answers.map((a) => (
-                <li key={a.who}>
-                  <p className="font-[family-name:var(--font-serif)] text-xl leading-snug">{a.quote}</p>
-                  <p className="mt-0.5 text-sm text-[#6d675b]">{a.who}</p>
-                </li>
-              ))}
-            </ul>
-            <p className="mt-6 border-t-2 border-[#1d1c1a] pt-3 text-sm">
-              <span className="font-mono text-xs text-[#8a3b1f]">{t.findingLabel} · </span>
-              {t.finding}
-              <span className="text-[#6d675b]"> · {t.answersCited}</span>
-            </p>
-          </div>
-
-          <div>
-            <p className={label}>{t.usabilityTest}</p>
-            <h2 className={`${heading} mt-3`}>{t.usabilityTask}</h2>
-            <ol className="mt-6 rounded-lg bg-[#1d1c1a] p-5 font-mono text-[13px] leading-relaxed text-[#e9e4d8]">
+        <section className="border-t border-[#d8d1c1] py-14">
+          <p className={label}>
+            {t.exampleLabel} · {t.exampleSite}
+          </p>
+          <h2 className={`${heading} mt-3`}>{t.task}</h2>
+          <p className="mt-1 text-sm text-[#6d675b]">{t.tester}</p>
+          <div className="mt-6 grid gap-6 lg:grid-cols-2">
+            <ol className="rounded-lg bg-[#1d1c1a] p-5 font-mono text-[13px] leading-relaxed text-[#e9e4d8]">
               {t.steps.map((s, i) => (
-                <li key={s.action} className="grid grid-cols-[2rem_1fr] py-1.5">
-                  <span className="text-[#a59f92]">{String(i + 1).padStart(2, "0")}</span>
+                <li key={s.action} className="grid grid-cols-[3.25rem_1fr] py-1.5">
+                  <span className="text-[#a59f92]">{s.n}</span>
                   <span>
                     <span className={i === t.steps.length - 1 ? "text-[#f0a07a]" : "text-[#f3dc6b]"}>{s.action}</span>
                     <span className="block text-[#bdb7aa]">{s.thought}</span>
@@ -81,32 +64,55 @@ export default async function LandingPage() {
                 </li>
               ))}
             </ol>
-            <p className="mt-3 text-sm text-[#6d675b]">{t.realBrowser}</p>
+            <article className="self-start rounded-lg border-2 border-[#1d1c1a] bg-[#fbf9f4] p-5">
+              <p className="flex flex-wrap items-center gap-2 font-mono text-xs">
+                <span className="text-[#6d675b]">{t.issueLabel}</span>
+                <span className="rounded-full bg-[#8a3b1f] px-2 py-0.5 text-[#f4f1e9]">{t.severity}</span>
+                <span className="rounded-full border border-[#d8d1c1] px-2 py-0.5 text-[#6d675b]">{t.category}</span>
+              </p>
+              <h3 className="mt-3 font-[family-name:var(--font-serif)] text-2xl leading-snug">{t.issueTitle}</h3>
+              <p className="mt-1 font-mono text-xs text-[#6d675b]">{t.issueMeta}</p>
+              <p className="mt-4 border-t border-[#d8d1c1] pt-3 text-sm">
+                <span className="font-mono text-xs text-[#8a3b1f]">{t.fixLabel} · </span>
+                {t.fix}
+              </p>
+            </article>
           </div>
+          <p className="mt-4 text-xs text-[#6d675b]">{t.exampleNote}</p>
+        </section>
 
-          <p className="text-xs text-[#6d675b] lg:col-span-2">
-            {t.examplesNote}
-          </p>
+        <section className="border-t border-[#d8d1c1] py-14">
+          <h2 className={heading}>{t.howTitle}</h2>
+          <ol className="mt-8 grid gap-8 sm:grid-cols-3">
+            {t.how.map((step, i) => (
+              <li key={step.title}>
+                <p className="font-mono text-xs text-[#8a3b1f]">{String(i + 1).padStart(2, "0")}</p>
+                <h3 className="mt-2 font-[family-name:var(--font-serif)] text-2xl">{step.title}</h3>
+                <p className="mt-2 text-[#6d675b]">{step.body}</p>
+              </li>
+            ))}
+          </ol>
         </section>
 
         <section className="grid gap-10 border-t border-[#d8d1c1] py-14 sm:grid-cols-2">
           <div>
-            <h2 className={heading}>{t.whatItIs}</h2>
+            <h2 className={heading}>{t.catchesTitle}</h2>
             <ul className="mt-5 space-y-2">
-              {t.is.map((t) => (
-                <li key={t}>{t}</li>
+              {t.catches.map((item) => (
+                <li key={item}>{item}</li>
               ))}
             </ul>
           </div>
           <div>
-            <h2 className={heading}>{t.whatItIsnt}</h2>
+            <h2 className={heading}>{t.missesTitle}</h2>
             <ul className="mt-5 space-y-2 text-[#6d675b]">
-              {t.isNot.map((t) => (
-                <li key={t} className="line-through decoration-[#8a3b1f]/60">
-                  {t}
+              {t.misses.map((item) => (
+                <li key={item} className="line-through decoration-[#8a3b1f]/60">
+                  {item}
                 </li>
               ))}
             </ul>
+            <p className="mt-5 text-sm text-[#6d675b]">{t.missesNote}</p>
           </div>
         </section>
 
@@ -121,9 +127,17 @@ export default async function LandingPage() {
         </section>
       </main>
 
-      <footer className="mx-auto flex max-w-5xl items-center justify-between border-t border-[#d8d1c1] px-4 py-6 text-xs text-[#6d675b] sm:px-6">
-        {t.footer}
-        <LanguageSwitcher />
+      <footer className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 border-t border-[#d8d1c1] px-4 py-6 text-xs text-[#6d675b] sm:px-6">
+        <span>{t.footer}</span>
+        <nav className="flex items-center gap-4">
+          <Link href="/terms" className="underline-offset-4 hover:underline">
+            {t.terms}
+          </Link>
+          <Link href="/privacy" className="underline-offset-4 hover:underline">
+            {t.privacy}
+          </Link>
+          <LanguageSwitcher />
+        </nav>
       </footer>
     </div>
   );

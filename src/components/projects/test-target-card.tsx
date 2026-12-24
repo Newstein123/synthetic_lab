@@ -14,6 +14,7 @@ import { useLocale, useMessages } from "@/i18n/client";
 import { fmt } from "@/i18n/format";
 import { api, toastError } from "@/lib/api-client";
 import { formatDate } from "@/lib/format";
+import { TestAccessPanel } from "./test-access-panel";
 import { TestSessionPanel, type TestSessionInfo } from "./test-session-panel";
 
 export interface TestTarget {
@@ -21,6 +22,8 @@ export interface TestTarget {
   test_allowed_domains: string[];
   test_authorized_at: string | null;
   test_authorization_note: string;
+  test_access_token: string | null;
+  test_auto_approve: boolean;
 }
 
 /** The website a project's usability tests may use, with explicit authorization. */
@@ -28,10 +31,12 @@ export function TestTargetCard({
   projectId,
   target,
   session,
+  egressIps,
 }: {
   projectId: string;
   target: TestTarget;
   session: TestSessionInfo | null;
+  egressIps: string[];
 }) {
   const t = useMessages().projects.testTarget;
   const locale = useLocale();
@@ -77,6 +82,7 @@ export function TestTargetCard({
                 {t.remove}
               </Button>
             </div>
+            <TestAccessPanel projectId={projectId} accessToken={target.test_access_token} autoApprove={target.test_auto_approve} egressIps={egressIps} />
             <TestSessionPanel projectId={projectId} initial={session} />
           </>
         ) : (
@@ -121,11 +127,12 @@ function TestTargetForm({ projectId, target, onDone }: { projectId: string; targ
         .split(/[\s,]+/)
         .map((d) => d.trim())
         .filter(Boolean);
-      await api(`/api/projects/${projectId}/test-target`, {
+      const result = await api<{ warning: string | null }>(`/api/projects/${projectId}/test-target`, {
         method: "PUT",
         body: { test_url: url, test_allowed_domains: list, authorization_confirmed: confirmed },
       });
-      toast.success(t.saved);
+      if (result.warning) toast.warning(t.savedBlocked, { description: result.warning, duration: 12000 });
+      else toast.success(t.saved);
       onDone();
       router.refresh();
     } catch (err) {

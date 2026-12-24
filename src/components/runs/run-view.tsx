@@ -35,10 +35,13 @@ export function RunView({
   initial,
   comparison,
   stimuli,
+  cost = null,
 }: {
   initial: RunDetail;
   comparison: ComparisonData | null;
   stimuli: GalleryItem[];
+  /** Estimated AI usage recorded for this run. */
+  cost?: { calls: number; costUsd: number } | null;
 }) {
   const router = useRouter();
   const t = useMessages().runs;
@@ -175,7 +178,7 @@ export function RunView({
       />
 
       {run.provider === "demo" && (
-        <DemoBanner>{t.demoBanner}</DemoBanner>
+        <DemoBanner>{cfg.recorded ? fmt(t.recordedBanner, { date: formatDate(cfg.recorded.date, locale), model: cfg.recorded.model, site: cfg.recorded.site }) : t.demoBanner}</DemoBanner>
       )}
       {run.provider === "mock" && (
         <DemoBanner>
@@ -374,6 +377,17 @@ export function RunView({
                     {run.provider} / {run.model}
                   </dd>
                 </div>
+                {cost && cost.calls > 0 && (
+                  <div>
+                    <dt className="text-xs text-muted-foreground">{t.config.cost}</dt>
+                    <dd className="tabular-nums">
+                      {fmt(t.config.costValue, {
+                        cost: new Intl.NumberFormat(locale, { style: "currency", currency: "USD", maximumFractionDigits: 3 }).format(cost.costUsd),
+                        calls: new Intl.NumberFormat(locale).format(cost.calls),
+                      })}
+                    </dd>
+                  </div>
+                )}
                 {Object.entries((run.prompt_versions as Record<string, string>) ?? {}).map(([k, v]) => (
                   <div key={k}>
                     <dt className="text-xs text-muted-foreground capitalize">{fmt(t.config.prompt, { name: k })}</dt>

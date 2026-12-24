@@ -38,6 +38,12 @@ export interface UxIssue {
 
 export const UNFINISHED_OUTCOMES = ["failed", "gave_up", "step_limit"];
 
+/** An attempt that did not finish and that no issue cites: why, if the analysis could tell. */
+export interface UxUnfinishedAttempt {
+  response_id: string;
+  reason: string | null;
+}
+
 /** Path and query of a URL, or the input when it is not a URL. */
 export function pagePath(url: string | null | undefined) {
   if (!url) return "";
@@ -85,7 +91,7 @@ export function smoothTasks(
   attempts: { question_position: number; task_outcome: string | null; steps_taken: number }[],
 ) {
   return questions.flatMap((q) => {
-    const tries = attempts.filter((a) => a.question_position === q.position && a.task_outcome && a.task_outcome !== "cancelled");
+    const tries = attempts.filter((a) => a.question_position === q.position && a.task_outcome && a.task_outcome !== "cancelled" && a.task_outcome !== "blocked");
     if (!tries.length || tries.some((a) => a.task_outcome !== "completed")) return [];
     const steps = tries.map((a) => a.steps_taken).sort((a, b) => a - b);
     return [{ position: q.position, testers: tries.length, medianSteps: steps[Math.floor(steps.length / 2)] }];

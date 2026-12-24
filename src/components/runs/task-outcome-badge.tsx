@@ -9,6 +9,7 @@ const OUTCOME_CLASS: Record<string, string> = {
   gave_up: "bg-amber-100 text-amber-800",
   step_limit: "bg-amber-100 text-amber-800",
   cancelled: "bg-slate-200 text-slate-700",
+  blocked: "bg-slate-200 text-slate-800",
 };
 
 /** Outcome of one usability task attempt. A Client Component so Server Components can render it too. */

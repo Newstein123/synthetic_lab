@@ -24,6 +24,8 @@ const runs = {
   cancelToast: "Cancelling… the current model calls will finish first.",
   reanalyzeToast: "Re-running analysis on the stored responses…",
   demoBanner: "This run contains pre-written demo content for illustration. It was not executed by Gemini.",
+  recordedBanner:
+    "Demo: a recorded copy of a real SyntheticLab test on {site}, run on {date} with {model}. Nothing was run for your account; start your own test from a project of yours.",
   mockBanner: {
     before: "This run used the deterministic ",
     strong: "mock AI provider",
@@ -56,6 +58,8 @@ const runs = {
   automatedChecks: "Automated checks: gaps and data quality",
   completedWhen: "Completed when: {criteria}",
   config: {
+    cost: "Estimated AI cost",
+    costValue: "{cost} · {calls} model calls",
     screens: "Screens shown to participants",
     frozen: "Frozen experiment configuration",
     objective: "Objective",
@@ -136,6 +140,7 @@ const runs = {
     gave_up: "Gave up",
     step_limit: "Step limit",
     cancelled: "Cancelled",
+    blocked: "Blocked by site",
   },
 
   // Usability attempts and live panel

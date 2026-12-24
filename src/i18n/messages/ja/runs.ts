@@ -25,6 +25,8 @@ const runs: typeof en = {
   rerunAnalysis: "分析を再実行",
   cancelToast: "キャンセルしています…進行中のモデル呼び出しが終わるまでお待ちください。",
   reanalyzeToast: "保存済みの回答で分析を再実行しています…",
+  recordedBanner:
+    "デモ：{site}で{date}に{model}を使って実行した、実際のSyntheticLabテストの記録のコピーです。あなたのアカウントでは何も実行していません。ご自分のプロジェクトからテストを始めてください。",
   demoBanner: "この実行には説明用にあらかじめ用意されたデモコンテンツが含まれています。Geminiで実行されたものではありません。",
   mockBanner: {
     before: "この実行では決定論的な",
@@ -58,6 +60,8 @@ const runs: typeof en = {
   automatedChecks: "自動チェック：未回答の質問とデータ品質",
   completedWhen: "完了条件：{criteria}",
   config: {
+    cost: "推定AI費用",
+    costValue: "{cost} · モデル呼び出し{calls}回",
     screens: "参加者に表示した画面",
     frozen: "固定された実験設定",
     objective: "目的",
@@ -133,6 +137,7 @@ const runs: typeof en = {
     gave_up: "断念",
     step_limit: "ステップ上限",
     cancelled: "キャンセル済み",
+    blocked: "サイトがブロック",
   },
 
   usability: {

@@ -12,6 +12,11 @@ export const verifierOutput = z.object({
   completed: z.boolean(),
   evidence: z.string().max(500).describe("Exact visible text/URL supporting the verdict"),
   confidence: z.enum(["low", "medium", "high"]),
+  unsupported_claims: z
+    .array(z.string().max(300))
+    .max(5)
+    .default([])
+    .describe("Statements in the claim that neither the current page nor the earlier notes show"),
 });
 export type VerifierOutput = z.infer<typeof verifierOutput>;
 
@@ -44,7 +49,12 @@ export function verifyTaskCompletion(input: VerifierInput, screenshot: Buffer, s
     images: jpeg(screenshot),
     mock: ({ task, observation }) => {
       const met = criteriaMet(task.success_criteria, observation);
-      return { completed: met, evidence: `[Mock verifier] ${met ? "Page text matches" : "Page text does not match"} the completion condition (${observation.url})`, confidence: "medium" as const };
+      return {
+        completed: met,
+        evidence: `[Mock verifier] ${met ? "Page text matches" : "Page text does not match"} the completion condition (${observation.url})`,
+        confidence: "medium" as const,
+        unsupported_claims: [],
+      };
     },
   });
 }

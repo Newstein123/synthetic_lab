@@ -156,6 +156,7 @@ test("unconfirmed accounts cannot sign in", async ({ page }) => {
   await page.goto("/signup");
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill("correct-horse-44");
+  await page.getByLabel(/I agree to the Terms of service/).check();
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page.getByText(`We sent a confirmation link to ${email}`)).toBeVisible();
   await page.goto("/login");

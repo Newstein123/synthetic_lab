@@ -11,6 +11,7 @@ const auth = {
   name: "Name",
   email: "Email",
   password: "Password",
+  agree: { before: "I agree to the ", terms: "Terms of service", middle: " and the ", privacy: "Privacy policy", after: "." },
   passwordHint: "At least 8 characters.",
   forgotPassword: "Forgot password?",
   signIn: "Sign in",

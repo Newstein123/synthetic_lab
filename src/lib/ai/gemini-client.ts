@@ -5,6 +5,7 @@ import { outputLanguage } from "@/lib/ai/prompts/language";
 import { config } from "@/lib/config";
 import type { ResearchLanguage } from "@/lib/domain";
 import { AiResponseError, AiServiceError, AiUnavailableError } from "@/lib/errors";
+import { recordAiUsage } from "./usage";
 
 export { AiResponseError, AiServiceError, AiUnavailableError };
 
@@ -234,6 +235,9 @@ export async function generateStructured<S extends z.ZodType, I>(
       req.signal,
     );
 
+    // Thinking tokens are billed as output.
+    const usage = response.usageMetadata;
+    recordAiUsage(req.prompt.id, model, usage?.promptTokenCount ?? 0, (usage?.candidatesTokenCount ?? 0) + (usage?.thoughtsTokenCount ?? 0));
     const parsed = parseStructured(response.text ?? "", req.schema, req.check);
     if (parsed.ok) return { data: parsed.data, raw: parsed.raw, model, provider, promptVersion };
     feedback = parsed.error;

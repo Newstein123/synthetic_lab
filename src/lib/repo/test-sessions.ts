@@ -7,6 +7,8 @@ import { ConflictError, InputError } from "@/lib/errors";
 import { adminClient } from "@/lib/supabase/admin";
 import type { Db } from "@/lib/supabase/server";
 import { encryptSession, sessionKeyConfigured } from "@/lib/security/session-crypto";
+import type { z } from "zod";
+import type { liveInput } from "@/lib/validation";
 import { getProject } from "./projects";
 
 // Columns users may read (the encrypted state is never selected through the user client).
@@ -39,10 +41,10 @@ async function assertReady(db: Db, projectId: string) {
   return project;
 }
 
-/** Asks a browser worker with a screen to open a window where the user signs in by hand. */
+/** Asks a browser worker to open a login browser that the user controls from the project page. */
 export async function requestRecording({ db }: Session, projectId: string) {
   if (!config.loginRecording) {
-    throw new InputError("Recording a login isn't available on this server (no worker with a screen). Upload a session file instead.");
+    throw new InputError("Recording a login is turned off on this server. Upload a session file instead.");
   }
   await assertReady(db, projectId);
   await db.from("test_sessions").delete().eq("project_id", projectId);
@@ -99,4 +101,37 @@ export async function uploadTestSession({ db, userId }: Session, projectId: stri
   const { error } = await adminClient().from("test_sessions").upsert(row, { onConflict: "project_id" });
   if (error) throw new Error(error.message);
   return getTestSession(db, projectId);
+}
+
+/** The hidden login browser's latest screen, or null when it has not changed since `afterSeq`. */
+export async function getLiveView(db: Db, projectId: string, afterSeq: number) {
+  const row = maybe(
+    await db.from("test_sessions").select("id, status, error, live_frame, live_url, frame_seq").eq("project_id", projectId).maybeSingle(),
+    "test session",
+  );
+  if (!row) return null;
+  const changed = row.frame_seq > afterSeq;
+  return { status: row.status, error: row.error, seq: row.frame_seq, url: row.live_url, frame: changed ? row.live_frame : null };
+}
+
+/**
+ * Queues a click, keystroke, scroll or "back" for the hidden login browser. Typed text is
+ * encrypted before it is stored (it is usually a password) and the worker deletes it once applied.
+ */
+export async function sendLiveInput({ db }: Session, projectId: string, input: z.infer<typeof liveInput>) {
+  const current = await getTestSession(db, projectId);
+  if (!current || current.status !== "recording") throw new ConflictError("No login window is open for this project.");
+  // Insert only: users can't read inputs back, so nothing is selected after the insert.
+  const { error } = await db
+      .from("test_session_inputs")
+      .insert({
+        session_id: current.id,
+        kind: input.kind,
+        x: input.kind === "click" ? input.x : null,
+        y: input.kind === "click" ? input.y : null,
+        dy: input.kind === "scroll" ? input.dy : null,
+        key: input.kind === "key" ? input.key : null,
+        payload: input.kind === "type" ? encryptSession(input.text) : null,
+      });
+  if (error) throw new Error(`Could not send the input: ${error.message}`);
 }

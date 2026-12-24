@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { LEGAL_VERSION } from "@/components/legal/version";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -24,6 +25,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
+  const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(() => params.get("error"));
   const [notice, setNotice] = useState<string | null>(null);
@@ -40,7 +42,8 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
             email,
             password,
             options: {
-              data: { display_name: name },
+              // When the account accepted which version of the terms and privacy policy.
+              data: { display_name: name, terms_accepted_at: new Date().toISOString(), terms_version: LEGAL_VERSION },
               emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(safeNext(params.get("next")))}`,
             },
           });
@@ -95,6 +98,29 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
         />
         {mode === "signup" && <p className="text-xs text-muted-foreground">{t.passwordHint}</p>}
       </div>
+      {mode === "signup" && (
+        <label className="flex items-start gap-2 text-sm">
+          <input
+            id="terms"
+            type="checkbox"
+            required
+            className="mt-0.5 size-4 accent-primary"
+            checked={agreed}
+            onChange={(e) => setAgreed(e.target.checked)}
+          />
+          <span>
+            {t.agree.before}
+            <Link href="/terms" target="_blank" className="font-medium text-primary hover:underline">
+              {t.agree.terms}
+            </Link>
+            {t.agree.middle}
+            <Link href="/privacy" target="_blank" className="font-medium text-primary hover:underline">
+              {t.agree.privacy}
+            </Link>
+            {t.agree.after}
+          </span>
+        </label>
+      )}
       {error && (
         <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
           {error}

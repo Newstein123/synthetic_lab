@@ -1,4 +1,5 @@
 import "server-only";
+import { randomBytes } from "node:crypto";
 import type { z } from "zod";
 import type { Session } from "@/lib/auth";
 import { must } from "@/lib/db/util";
@@ -61,9 +62,12 @@ export async function setTestTarget(
   const domains = [...new Set(input.test_allowed_domains.map((d) => d.trim().toLowerCase().replace(/^\*\./, "").replace(/\.$/, "")).filter(Boolean))];
   const verdict = await checkUrl(input.test_url, { allowedDomains: domains });
   if (!verdict.ok) throw new InputError(`This website cannot be tested: ${verdict.reason}`);
-  const preflight = await preflightStartUrl(verdict.url.toString(), domains);
-  if (!preflight.ok) throw new InputError(preflight.reason);
-  return must(
+  const current = must(await db.from("projects").select("test_access_token").eq("id", id).single(), "project");
+  const accessToken = current.test_access_token ?? newAccessToken();
+  const preflight = await preflightStartUrl(verdict.url.toString(), domains, { accessToken });
+  // A site behind bot protection is still saved, so the owner can see the access header and let the tester in.
+  if (!preflight.ok && preflight.kind !== "bot_protection") throw new InputError(preflight.reason);
+  const project = must(
     await db
       .from("projects")
       .update({
@@ -71,12 +75,27 @@ export async function setTestTarget(
         test_allowed_domains: domains,
         test_authorized_at: new Date().toISOString(),
         test_authorization_note: input.test_authorization_note || `Confirmed by ${email}`,
+        test_access_token: accessToken,
       })
       .eq("id", id)
       .select()
       .single(),
     "project",
   );
+  return { project, warning: preflight.ok ? null : preflight.reason };
+}
+
+/** A random value for the X-SyntheticLab-Access header (URL-safe, 32 characters). */
+function newAccessToken() {
+  return randomBytes(24).toString("base64url");
+}
+
+/** Owner settings for testing their own site: a new access header value, and pre-approved risky clicks. */
+export async function updateTestAccess({ db }: Session, id: string, input: { rotate_access_token?: boolean; auto_approve?: boolean }) {
+  const patch: { test_access_token?: string; test_auto_approve?: boolean } = {};
+  if (input.rotate_access_token) patch.test_access_token = newAccessToken();
+  if (input.auto_approve !== undefined) patch.test_auto_approve = input.auto_approve;
+  return must(await db.from("projects").update(patch).eq("id", id).not("test_url", "is", null).select().single(), "project");
 }
 
 export async function clearTestTarget({ db }: Session, id: string) {

@@ -9,6 +9,7 @@ import { useLocale, useMessages } from "@/i18n/client";
 import { fmt, plural } from "@/i18n/format";
 import { ApiError, api, toastError } from "@/lib/api-client";
 import { formatDate } from "@/lib/format";
+import { LiveLogin } from "./live-login";
 
 export interface TestSessionInfo {
   status: string;
@@ -31,7 +32,8 @@ export function TestSessionPanel({ projectId, initial }: { projectId: string; in
   const router = useRouter();
   const [session, setSession] = useState(initial ?? null);
   const [busy, setBusy] = useState(false);
-  // Whether this server can open a login window (off in production); null until known.
+  const [liveOpen, setLiveOpen] = useState(true);
+  // Whether this server can open a login browser; null until known.
   const [canRecord, setCanRecord] = useState<boolean | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const status = session?.status ?? "none";
@@ -71,6 +73,7 @@ export function TestSessionPanel({ projectId, initial }: { projectId: string; in
     setBusy(true);
     try {
       await api(`/api/projects/${projectId}/test-session/record`, { method: "POST", body: { action } });
+      if (action === "start") setLiveOpen(true);
       await refresh();
     } catch (err) {
       toastError(err);
@@ -153,14 +156,26 @@ export function TestSessionPanel({ projectId, initial }: { projectId: string; in
             {t.recording.after}
           </p>
           {session?.error && <p className="text-amber-800">{session.error}</p>}
-          <div className="flex gap-2">
-            <Button type="button" size="sm" onClick={() => record("save")} disabled={busy}>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" size="sm" onClick={() => setLiveOpen(true)}>
+              {t.openBrowser}
+            </Button>
+            <Button type="button" size="sm" variant="outline" onClick={() => record("save")} disabled={busy}>
               {busy && <Loader2 className="animate-spin" />} {t.saveSession}
             </Button>
-            <Button type="button" size="sm" variant="outline" onClick={() => record("cancel")} disabled={busy}>
+            <Button type="button" size="sm" variant="ghost" onClick={() => record("cancel")} disabled={busy}>
               {t.cancel}
             </Button>
           </div>
+          <LiveLogin
+            projectId={projectId}
+            open={liveOpen}
+            onOpenChange={setLiveOpen}
+            onSave={() => record("save")}
+            onCancel={() => record("cancel")}
+            busy={busy}
+            error={session?.error ?? null}
+          />
         </div>
       ) : status === "save_requested" ? (
         <Waiting text={t.saving} busy={busy} />

@@ -30,7 +30,7 @@ export interface UxIssueInput {
 
 export const uxIssuesPrompt: PromptSpec<UxIssueInput> = {
   id: "ux-issues",
-  version: "v1",
+  version: "v2",
   system: `You are a senior UX researcher reviewing recorded usability-test sessions.
 The testers were AI agents role-playing synthetic personas in a real browser on the client's website. They are
 simulations, not real users. You receive every task attempt as a list of recorded steps: the action, the page,
@@ -56,11 +56,17 @@ For each issue:
 - evidence: the steps that show the issue, as attempt ref + step number, e.g. "A3#5". Cite every attempt that hit it.
 - quotes: up to 2 short verbatim excerpts from the thought or confusion note of cited steps, with the step ref.
 
+Every attempt that ended "failed", "gave_up" or "step_limit" must be accounted for: either cite it in an issue,
+or list it in other_explanations with the reason it did not finish when that reason is not a website problem
+(the tester misread the task, a safety rule blocked an action, the step limit was simply too low…).
+
 Rules:
 - Merge the same problem seen by several testers into one issue.
 - Do not invent issues the steps do not show. A tester's mistake that the site handled well is not an issue.
 - Actions blocked by the test's safety rules or denied by the human reviewer are not website issues.
 - Never use percentages, statistics or claims about real users. To say how many testers, write "N of M testers".
+- Look for problems that did not stop anyone too: values that changed between pages, implausible data, error
+  messages, fields marked invalid, and anything testers noted as looking wrong.
 - If the recordings show no website issues, return an empty list.
 Return JSON only.`,
   render: (i) => {

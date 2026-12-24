@@ -1,7 +1,7 @@
 import "server-only";
 import type { Browser, BrowserContext, Page, Route } from "playwright";
 import { config } from "@/lib/config";
-import { checkUrl } from "@/lib/security/url-guard";
+import { checkUrl, hostMatchesDomains } from "@/lib/security/url-guard";
 import type { StorageState } from "./storage-state";
 
 let browserPromise: Promise<Browser> | null = null;
@@ -67,11 +67,13 @@ export class GuardedSession {
     readonly page: Page,
     /** null = any public domain (used only while a human records a login). */
     private readonly allowedDomains: string[] | null,
+    /** Sent as X-SyntheticLab-Access to the allowed domains only, so owners can let the tester past bot protection. */
+    private readonly accessToken: string | null = null,
   ) {}
 
   static async create(
     allowedDomains: string[] | null,
-    opts: { storageState?: StorageState; browser?: Browser } = {},
+    opts: { storageState?: StorageState; browser?: Browser; accessToken?: string | null } = {},
   ) {
     const browser = opts.browser ?? (await getBrowser());
     const context = await browser.newContext({
@@ -86,7 +88,7 @@ export class GuardedSession {
     context.setDefaultTimeout(config.limits.actionTimeoutMs);
     context.setDefaultNavigationTimeout(config.limits.navigationTimeoutMs);
     const page = await context.newPage();
-    const session = new GuardedSession(context, page, allowedDomains);
+    const session = new GuardedSession(context, page, allowedDomains, opts.accessToken ?? null);
     await session.install();
     return session;
   }
@@ -144,11 +146,16 @@ export class GuardedSession {
         ? route.fulfill({ status: 403, contentType: "text/html", body: BLOCK_PAGE(verdict.reason) })
         : route.abort("blockedbyclient");
     }
-    if (!isTopLevel) return route.continue();
+    // The owner's access header goes only to the project's own domains, never to third parties.
+    let headers: Record<string, string> | undefined;
+    if (this.accessToken && this.allowedDomains && hostMatchesDomains(new URL(url).hostname, this.allowedDomains)) {
+      headers = { ...request.headers(), "x-syntheticlab-access": this.accessToken };
+    }
+    if (!isTopLevel) return route.continue(headers ? { headers } : undefined);
 
     // Fetch navigations ourselves without following redirects, so every hop is validated.
     try {
-      const response = await route.fetch({ maxRedirects: 0, timeout: config.limits.navigationTimeoutMs });
+      const response = await route.fetch({ maxRedirects: 0, timeout: config.limits.navigationTimeoutMs * 2, ...(headers ? { headers } : {}) });
       const location = response.headers()["location"];
       if (response.status() >= 300 && response.status() < 400 && location) {
         const target = new URL(location, url).toString();
@@ -164,10 +171,40 @@ export class GuardedSession {
     }
   }
 
+  /**
+   * Opens a URL. Waits for the document, not for every ad and tracker, and retries once:
+   * heavy pages can take longer than the action timeout to fire "load".
+   */
   async goto(url: string) {
     const verdict = await checkUrl(url, this.allowedDomains ? { allowedDomains: this.allowedDomains } : {});
     if (!verdict.ok) throw new Error(`Navigation blocked: ${verdict.reason}`);
-    return this.page.goto(verdict.url.toString(), { waitUntil: "load" });
+    const timeout = config.limits.navigationTimeoutMs * 2;
+    let response;
+    try {
+      response = await this.page.goto(verdict.url.toString(), { waitUntil: "domcontentloaded", timeout });
+    } catch (err) {
+      if (!(err instanceof Error && err.name === "TimeoutError")) throw err;
+      response = await this.page.goto(verdict.url.toString(), { waitUntil: "domcontentloaded", timeout });
+    }
+    await this.settle();
+    return response;
+  }
+
+  /** The kind of bot check the current page shows (Cloudflare, CAPTCHA…), or null. */
+  async botWall(): Promise<string | null> {
+    return this.page
+      .evaluate(() => {
+        const title = document.title.toLowerCase();
+        const text = (document.body?.innerText ?? "").slice(0, 2000).toLowerCase();
+        const frames = Array.from(document.querySelectorAll("iframe")).map((f) => f.src);
+        if (frames.some((src) => /challenges\.cloudflare\.com/.test(src)) || title === "just a moment..." || title.includes("attention required! | cloudflare"))
+          return "Cloudflare bot protection";
+        if (frames.some((src) => /hcaptcha\.com/.test(src))) return "an hCaptcha check";
+        if (frames.some((src) => /google\.com\/recaptcha|recaptcha\.net/.test(src)) && /robot|human|captcha/.test(text)) return "a reCAPTCHA check";
+        if (/verify (that )?you are (a )?human|checking your browser|are you a robot|press (&|and) hold/.test(text)) return "a bot check";
+        return null;
+      })
+      .catch(() => null);
   }
 
   /**

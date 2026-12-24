@@ -7,6 +7,8 @@
  * FOR UPDATE SKIP LOCKED, so several workers can run side by side), executes
  * them, and keeps a heartbeat so a crashed worker's run is picked up again.
  * The web app never launches a browser. Health check: GET :WORKER_HEALTH_PORT/health
+ * Every minute it records a heartbeat (worker_heartbeats) for the app and for monitoring;
+ * every fifth one is also logged as "[worker] alive", which the Cloud Monitoring alert expects.
  */
 import { createServer } from "node:http";
 import { hostname } from "node:os";
@@ -27,6 +29,20 @@ const WORKER_ID = `${hostname()}:${process.pid}`;
 const POLL_MS = Number(process.env.WORKER_POLL_MS ?? 2000);
 let stopping = false;
 let busy = false;
+const STARTED_AT = new Date().toISOString();
+const VERSION = process.env.K_REVISION ?? process.env.WORKER_VERSION ?? "local";
+let beats = 0;
+
+async function heartbeat() {
+  const now = new Date();
+  const { error } = await adminClient()
+    .from("worker_heartbeats")
+    .upsert({ worker_id: WORKER_ID, version: VERSION, started_at: STARTED_AT, last_seen_at: now.toISOString(), busy, login_recording: RECORD_LOGINS });
+  if (error) console.error("[worker] heartbeat failed:", error.message);
+  // Forget workers that have been gone for a week.
+  await adminClient().from("worker_heartbeats").delete().lt("last_seen_at", new Date(now.getTime() - 7 * 86_400_000).toISOString());
+  if (beats++ % 5 === 0) console.log(`[worker] alive ${WORKER_ID} busy=${busy}`);
+}
 
 async function claim() {
   const { data, error } = await adminClient().rpc("claim_browser_run", { worker_id: WORKER_ID });
@@ -34,7 +50,7 @@ async function claim() {
   return data?.[0] ?? null;
 }
 
-// Login recording opens a visible window, so it only makes sense where a person can see the screen.
+// Login recording runs a hidden browser that the user sees and controls inside the app.
 const RECORD_LOGINS = config.loginRecording;
 
 async function claimRecording() {
@@ -51,8 +67,9 @@ async function loop() {
       const recording = await claimRecording();
       if (recording) {
         busy = true;
-        console.log(`[worker] opening login window for project ${recording.project_id}`);
-        await recordLogin(recording, { headless: process.env.WORKER_RECORDING_HEADLESS === "true" }).finally(() => {
+        console.log(`[worker] opening login browser for project ${recording.project_id}`);
+        // WORKER_RECORDING_HEADLESS=false also shows the window on the worker's own screen (local debugging).
+        await recordLogin(recording, { headless: process.env.WORKER_RECORDING_HEADLESS !== "false" }).finally(() => {
           busy = false;
         });
         continue;
@@ -110,4 +127,6 @@ async function shutdown() {
 process.on("SIGINT", shutdown);
 process.on("SIGTERM", shutdown);
 
+void heartbeat();
+setInterval(() => void heartbeat().catch(() => {}), 60_000);
 void loop();

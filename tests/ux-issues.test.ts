@@ -46,7 +46,13 @@ const issue = (over: Partial<UxIssuesOutput["issues"][number]> = {}): UxIssuesOu
 
 describe("usability issue grounding", () => {
   it("accepts an issue whose steps, quote and names are all in the recording", () => {
-    expect(uxIssuesProblem({ issues: [issue()] }, input)).toBeNull();
+    expect(uxIssuesProblem({ other_explanations: [], issues: [issue()] }, input)).toBeNull();
+  });
+
+  it("requires every unfinished attempt to be cited or explained", () => {
+    const onlyBen = issue({ evidence: ["A2#1"], quotes: [], what_happened: "Ben found pricing only in the footer." });
+    expect(uxIssuesProblem({ other_explanations: [], issues: [onlyBen] }, input)).toMatch(/attempts A1 did not finish/);
+    expect(uxIssuesProblem({ other_explanations: [{ attempt: "A1", reason: "The tester misread the task." }], issues: [onlyBen] }, input)).toBeNull();
   });
 
   it("parses step refs", () => {
@@ -56,17 +62,17 @@ describe("usability issue grounding", () => {
   });
 
   it("rejects unknown steps, invented quotes, uncited names and wrong counts", () => {
-    expect(uxIssuesProblem({ issues: [issue({ evidence: ["A1#9"] })] }, input)).toMatch(/unknown steps A1#9/);
-    expect(uxIssuesProblem({ issues: [issue({ quotes: [{ step: "A1#2", text: "the site is terrible" }] })] }, input)).toMatch(/does not appear verbatim/);
-    expect(uxIssuesProblem({ issues: [issue({ quotes: [{ step: "A1#1", text: "Pricing is usually" }], evidence: ["A2#1"] })] }, input)).toMatch(/not in its evidence/);
-    expect(uxIssuesProblem({ issues: [issue({ evidence: ["A1#2"], quotes: [] })] }, input)).toMatch(/names Ben/);
-    expect(uxIssuesProblem({ issues: [issue({ what_happened: "3 of 3 testers could not find pricing." })] }, input)).toMatch(/only 2 participant/);
-    expect(uxIssuesProblem({ issues: [issue({ what_happened: "67% of testers could not find pricing." })] }, input)).toMatch(/percentages/);
+    expect(uxIssuesProblem({ other_explanations: [], issues: [issue({ evidence: ["A1#9"] })] }, input)).toMatch(/unknown steps A1#9/);
+    expect(uxIssuesProblem({ other_explanations: [], issues: [issue({ quotes: [{ step: "A1#2", text: "the site is terrible" }] })] }, input)).toMatch(/does not appear verbatim/);
+    expect(uxIssuesProblem({ other_explanations: [], issues: [issue({ quotes: [{ step: "A1#1", text: "Pricing is usually" }], evidence: ["A2#1"] })] }, input)).toMatch(/not in its evidence/);
+    expect(uxIssuesProblem({ other_explanations: [], issues: [issue({ evidence: ["A1#2"], quotes: [] })] }, input)).toMatch(/names Ben/);
+    expect(uxIssuesProblem({ other_explanations: [], issues: [issue({ what_happened: "3 of 3 testers could not find pricing." })] }, input)).toMatch(/only 2 participant/);
+    expect(uxIssuesProblem({ other_explanations: [], issues: [issue({ what_happened: "67% of testers could not find pricing." })] }, input)).toMatch(/percentages/);
   });
 
   it("keeps only grounded issues as a last resort, dropping quotes that are not verbatim", () => {
     const kept = keepGroundedIssues(
-      { issues: [issue({ quotes: [{ step: "A1#2", text: "made up words" }, { step: "A1#2", text: "cannot find the price" }] }), issue({ title: "Invented", evidence: ["A9#1"] })] },
+      { other_explanations: [], issues: [issue({ quotes: [{ step: "A1#2", text: "made up words" }, { step: "A1#2", text: "cannot find the price" }] }), issue({ title: "Invented", evidence: ["A9#1"] })] },
       input,
     );
     expect(kept.issues.map((i) => i.title)).toEqual(["Pricing is not linked from the main menu"]);

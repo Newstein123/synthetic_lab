@@ -14,6 +14,8 @@ export interface ElementInfo {
   disabled: boolean;
   required: boolean;
   checked: boolean | null;
+  /** The site marks the field as invalid (aria-invalid, :invalid after input, or an error class). */
+  invalid: boolean;
   inViewport: boolean;
   autocomplete: string | null;
 }
@@ -29,12 +31,15 @@ export interface Observation {
 }
 
 const MAX_ELEMENTS = 120;
+/** Options read from a dropdown (country lists run to ~250); the prompt shows only the first few. */
+const MAX_OPTIONS = 600;
+const SHOWN_OPTIONS = 25;
 
 /**
  * Runs in the page. Tags visible interactive elements with data-sl-id handles
  * that the planner must reference; it cannot target anything else.
  */
-function extract(maxElements: number): Observation {
+function extract({ maxElements, maxOptions }: { maxElements: number; maxOptions: number }): Observation {
   const clean = (s: string | null | undefined, n = 120) => (s ?? "").replace(/\s+/g, " ").trim().slice(0, n);
   document.querySelectorAll("[data-sl-id]").forEach((el) => el.removeAttribute("data-sl-id"));
 
@@ -130,12 +135,16 @@ function extract(maxElements: number): Observation {
       options:
         tag === "select"
           ? Array.from((el as HTMLSelectElement).options)
-              .slice(0, 30)
+              .slice(0, maxOptions)
               .map((o) => ({ value: o.value, text: clean(o.text, 80), selected: o.selected }))
           : null,
       disabled: (el as HTMLButtonElement).disabled === true || el.getAttribute("aria-disabled") === "true",
       required: input.required === true || el.getAttribute("aria-required") === "true",
       checked: type === "checkbox" || type === "radio" ? input.checked : null,
+      invalid:
+        el.getAttribute("aria-invalid") === "true" ||
+        ((tag === "input" || tag === "textarea" || tag === "select") && Boolean(input.value) && el.matches(":invalid")) ||
+        /(^|[\s_-])(is-invalid|invalid|field-error|has-error|error)([\s_-]|$)/i.test(el.className && typeof el.className === "string" ? el.className : ""),
       inViewport: rect.bottom > 0 && rect.top < vh,
       autocomplete: el.getAttribute("autocomplete"),
     });
@@ -159,7 +168,7 @@ function extract(maxElements: number): Observation {
 }
 
 export async function observe(page: Page): Promise<Observation> {
-  return page.evaluate(extract, MAX_ELEMENTS);
+  return page.evaluate(extract, { maxElements: MAX_ELEMENTS, maxOptions: MAX_OPTIONS });
 }
 
 export async function captureScreenshot(page: Page) {
@@ -177,7 +186,13 @@ export function formatObservation(obs: Observation) {
     const parts = [`[${el.id}] ${describeElement(el)}`];
     if (el.value !== null) parts.push(`value="${el.value}"`);
     if (el.placeholder && el.placeholder !== el.label) parts.push(`placeholder="${el.placeholder}"`);
-    if (el.options) parts.push(`options=${JSON.stringify(el.options.map((o) => (o.selected ? `*${o.text}` : o.text)))}`);
+    if (el.options) {
+      const selected = el.options.find((o) => o.selected);
+      const shown = el.options.slice(0, SHOWN_OPTIONS).map((o) => (o.selected ? `*${o.text}` : o.text));
+      if (selected && !el.options.slice(0, SHOWN_OPTIONS).includes(selected)) shown.push(`*${selected.text}`);
+      const more = el.options.length - SHOWN_OPTIONS;
+      parts.push(`options=${JSON.stringify(shown)}${more > 0 ? ` (+${more} more; choose any option by its exact text)` : ""}`);
+    }
     if (el.checked !== null) parts.push(el.checked ? "checked" : "unchecked");
     if (el.href) {
       try {
@@ -186,6 +201,7 @@ export function formatObservation(obs: Observation) {
     }
     if (el.required) parts.push("required");
     if (el.disabled) parts.push("disabled");
+    if (el.invalid) parts.push("MARKED INVALID by the site");
     if (!el.inViewport) parts.push("(off-screen; scroll to see)");
     return parts.join(" ");
   });

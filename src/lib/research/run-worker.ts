@@ -4,6 +4,7 @@ import { analyzeResponses, auditFindings } from "@/lib/ai/research-analyzer";
 import { generateReport } from "@/lib/ai/report-generator";
 import { checkResponse, evaluatePersonaAnswers } from "@/lib/ai/response-validator";
 import { simulateResponse } from "@/lib/ai/simulation-engine";
+import { withAiUsage } from "@/lib/ai/usage";
 import { analyzeUxIssues, parseStepRef } from "@/lib/ai/ux-issue-analyzer";
 import { config } from "@/lib/config";
 import type { ExperimentConfig, ResponseFlag, ResponseRow, RunRow } from "@/lib/db/types";
@@ -12,7 +13,7 @@ import { storedText } from "@/lib/research/stored-text";
 import { adminClient } from "@/lib/supabase/admin";
 import { SYNTHETIC_DISCLAIMER, type ReportLimitations, type ReportSections } from "./report-types";
 import { repetitionFlags, ruleFindings, usabilityFindings, type RuleResponse } from "./rules";
-import { pagePath, settleSeverity, sortIssues, UNFINISHED_OUTCOMES, type UxIssue } from "./ux-issues";
+import { pagePath, settleSeverity, sortIssues, UNFINISHED_OUTCOMES, type UxIssue, type UxUnfinishedAttempt } from "./ux-issues";
 
 /*
  * Background execution of simulation runs.
@@ -74,6 +75,11 @@ async function patchRun(run: RunRow, patch: Partial<RunRow>) {
 
 async function execute(runId: string, opts: { reanalyze?: boolean }) {
   const run = await loadRun(runId);
+  // Model calls made for this run count against its owner's usage.
+  await withAiUsage({ ownerId: run.owner_id, projectId: run.project_id, runId: run.id }, () => executeRun(run, opts));
+}
+
+async function executeRun(run: RunRow, opts: { reanalyze?: boolean }) {
   if (opts.reanalyze) {
     if (run.status !== "completed") return;
     await analyzeRun(run);
@@ -281,7 +287,17 @@ export async function analyzeRun(run: RunRow) {
     .eq("owner_id", owner)
     .order("question_position");
   if (error) throw new Error(error.message);
-  const completed = rows.filter((r) => r.status === "completed" && r.response);
+  // Attempts stopped by the site's bot protection say nothing about usability.
+  const completed = rows.filter((r) => r.status === "completed" && r.response && r.task_outcome !== "blocked");
+  if (cfg.target && !completed.length && rows.some((r) => r.task_outcome === "blocked")) {
+    await patchRun(run, {
+      status: "failed",
+      analysis_status: "failed",
+      error: storedText(cfg.project.research_language).allBlocked,
+      finished_at: new Date().toISOString(),
+    });
+    return;
+  }
   if (!completed.length) {
     await patchRun(run, {
       status: "failed",
@@ -409,7 +425,7 @@ export async function analyzeRun(run: RunRow) {
     analysisError = `AI analysis failed: ${safeError(err)} Rule-based findings are shown; retry the analysis to add AI findings.`;
   }
   const rules = ruleFindings(cfg, ruleInput);
-  let uxIssues: UxIssue[] | undefined;
+  let uxIssues: { issues: UxIssue[]; unfinished: UxUnfinishedAttempt[] } | undefined;
   if (cfg.target) {
     const { data: steps } = await a
       .from("browser_steps")
@@ -419,7 +435,9 @@ export async function analyzeRun(run: RunRow) {
     rules.push(
       ...usabilityFindings(
         cfg,
-        rows.map((r) => ({ id: r.id, persona: names.get(r.persona_snapshot_id) ?? "Participant", question_position: r.question_position, task_outcome: r.task_outcome })),
+        rows
+          .filter((r) => r.task_outcome !== "blocked")
+          .map((r) => ({ id: r.id, persona: names.get(r.persona_snapshot_id) ?? "Participant", question_position: r.question_position, task_outcome: r.task_outcome })),
         steps ?? [],
       ),
     );
@@ -499,9 +517,9 @@ async function findUxIssues(
   steps: IssueStep[],
   profiles: Map<string, PersonaProfile>,
   names: Map<string, string>,
-): Promise<UxIssue[]> {
-  const attemptRows = rows.filter((r) => r.task_outcome && r.task_outcome !== "cancelled");
-  if (!attemptRows.length) return [];
+): Promise<{ issues: UxIssue[]; unfinished: UxUnfinishedAttempt[] }> {
+  const attemptRows = rows.filter((r) => r.task_outcome && r.task_outcome !== "cancelled" && r.task_outcome !== "blocked");
+  if (!attemptRows.length) return { issues: [], unfinished: [] };
   const stepsOf = (id: string) => steps.filter((s) => s.response_id === id).sort((x, y) => x.step_index - y.step_index);
   const attempts = attemptRows.map((r, i) => ({
     ref: `A${i + 1}`,
@@ -581,7 +599,15 @@ async function findUxIssues(
       },
     ];
   });
-  return sortIssues(issues);
+  // Unfinished attempts no issue cites: keep the analysis's reason, or mark them unexplained.
+  const cited = new Set(issues.flatMap((i) => i.evidence.map((e) => e.response_id)));
+  const reasons = new Map(result.data.other_explanations.map((e) => [e.attempt.trim(), e.reason]));
+  const unfinished = attempts.flatMap((att, i): UxUnfinishedAttempt[] => {
+    const r = attemptRows[i];
+    if (!UNFINISHED_OUTCOMES.includes(r.task_outcome ?? "") || cited.has(r.id)) return [];
+    return [{ response_id: r.id, reason: reasons.get(att.ref) ?? null }];
+  });
+  return { issues: sortIssues(issues), unfinished };
 }
 
 export function personaSummary(p: PersonaProfile) {
@@ -594,7 +620,7 @@ async function buildReport(
   findings: { id: string; type: string; title: string; observation: string; interpretation: string | null; recommendation: string | null; importance: string; persona_snapshot_ids: string[] }[],
   rows: ResponseRow[],
   profiles: Map<string, PersonaProfile>,
-  uxIssues?: UxIssue[],
+  uxIssues?: { issues: UxIssue[]; unfinished: UxUnfinishedAttempt[] },
 ) {
   const a = adminClient();
   const refToId = new Map(findings.map((f, i) => [`F${i + 1}`, f.id]));
@@ -656,7 +682,7 @@ async function buildReport(
     opportunities: points(out.opportunities),
     recommended_actions: out.recommended_actions.map((r) => ({ ...r, finding_ids: ids(r.findings) })),
     validation_plan: out.validation_plan.map((v) => ({ ...v, finding_ids: ids(v.findings) })),
-    ...(uxIssues ? { ux_issues: uxIssues } : {}),
+    ...(uxIssues ? { ux_issues: uxIssues.issues, ux_unfinished: uxIssues.unfinished } : {}),
   };
 
   // The current run is still "analyzing", so it is not part of this count.
@@ -677,6 +703,8 @@ async function buildReport(
   if (runsOfExperiment < 2) warnings.push(t.singleRun);
   if (cfg.experiment.type === "pricing_exploration") warnings.push(t.pricingWarning);
   if (cfg.target) warnings.push(t.usabilityWarning);
+  const blocked = rows.filter((r) => r.task_outcome === "blocked").length;
+  if (blocked) warnings.push(t.blockedWarning(blocked, rows.filter((r) => r.task_outcome && r.task_outcome !== "cancelled").length));
 
   const limitations: ReportLimitations = {
     participants: cfg.participants.length,

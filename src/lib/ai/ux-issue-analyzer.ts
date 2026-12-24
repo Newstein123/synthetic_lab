@@ -1,7 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { config } from "@/lib/config";
-import { UX_CATEGORIES, UX_SEVERITIES } from "@/lib/research/ux-issues";
+import { UNFINISHED_OUTCOMES, UX_CATEGORIES, UX_SEVERITIES } from "@/lib/research/ux-issues";
 import { countProblem, mentionedNames } from "./claims";
 import { generateStructured, type InlineImage } from "./gemini-client";
 import { uxIssuesPrompt, type UxIssueInput } from "./prompts/ux-issues.v1";
@@ -24,6 +24,11 @@ export const uxIssuesOutput = z.object({
       }),
     )
     .max(12),
+  other_explanations: z
+    .array(z.object({ attempt: z.string().describe("Attempt ref such as A3"), reason: z.string().min(5).max(300) }))
+    .max(40)
+    .default([])
+    .describe("Unfinished attempts not caused by a website issue, with the reason"),
 });
 export type UxIssuesOutput = z.infer<typeof uxIssuesOutput>;
 type Issue = UxIssuesOutput["issues"][number];
@@ -70,6 +75,13 @@ function issueProblem(issue: Issue, ctx: ReturnType<typeof context>): string | n
   return null;
 }
 
+/** Unfinished attempts that no issue cites and no explanation covers. */
+export function unaccountedAttempts(output: UxIssuesOutput, input: UxIssueInput) {
+  const cited = new Set(output.issues.flatMap((i) => i.evidence.map((ref) => parseStepRef(ref)?.attempt)));
+  const explained = new Set(output.other_explanations.map((e) => e.attempt.trim()));
+  return input.attempts.filter((a) => UNFINISHED_OUTCOMES.includes(a.outcome) && !cited.has(a.ref) && !explained.has(a.ref)).map((a) => a.ref);
+}
+
 /** Problems with evidence, quotes or counts, or null. Used for the corrective retry and in tests. */
 export function uxIssuesProblem(output: UxIssuesOutput, input: UxIssueInput): string | null {
   const ctx = context(input);
@@ -77,6 +89,8 @@ export function uxIssuesProblem(output: UxIssuesOutput, input: UxIssueInput): st
     const problem = issueProblem(issue, ctx);
     if (problem) return problem;
   }
+  const missing = unaccountedAttempts(output, input);
+  if (missing.length) return `attempts ${missing.join(", ")} did not finish but no issue cites them and other_explanations does not explain them; account for every unfinished attempt`;
   return null;
 }
 
@@ -85,6 +99,7 @@ export function keepGroundedIssues(output: UxIssuesOutput, input: UxIssueInput):
   const ctx = context(input);
   return {
     issues: output.issues.map((i) => ({ ...i, quotes: i.quotes.filter((q) => !quoteProblem(i, q, ctx)) })).filter((i) => !issueProblem(i, ctx)),
+    other_explanations: output.other_explanations,
   };
 }
 
@@ -122,5 +137,5 @@ function mockIssues(input: UxIssueInput): UxIssuesOutput {
       quotes: noted && noted.n === last.n ? [{ step: `${a.ref}#${noted.n}`, text: (noted.confusion || noted.thought)!.slice(0, 80) }] : [],
     });
   }
-  return { issues };
+  return { issues, other_explanations: [] };
 }

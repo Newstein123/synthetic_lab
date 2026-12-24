@@ -86,6 +86,15 @@ docker run --env-file worker.env -p 8080:8080 syntheticlab-worker
 - **Network:** allow internet egress only, with no route to your private network or cloud metadata.
   The built-in URL guard already blocks those addresses. This is defence in depth.
 
+- **Fixed outgoing IP (optional):** so site owners can allowlist the tester, route the worker's traffic through
+  a NAT with a reserved address. On Cloud Run: a subnet in the worker's region, a Cloud Router and Cloud NAT
+  with a static IP, then `gcloud run services update syntheticlab-worker --network=… --subnet=… --vpc-egress=all-traffic`.
+  Put the address in `SYNTHETICLAB_EGRESS_IPS` on the web app so the website card shows it.
+- **Monitoring:** the worker records a heartbeat every minute (Settings shows *Browser worker: Online*) and logs
+  `[worker] alive` every 5 minutes. In Cloud Monitoring, a log-based metric on that line with a
+  "metric absent for 15 minutes" alert catches a stopped worker, and a log-match alert on worker errors catches
+  failing runs.
+
 Without a worker, interview research still works. Usability runs stay queued.
 
 ## 5. Smoke test after deploying
@@ -105,8 +114,9 @@ Without a worker, interview research still works. Usability runs stay queued.
 
 These don't block a pilot with invited users. Fix them before opening sign-ups to everyone.
 
-- **Password reset:** there is no "Forgot password" flow yet.
-- **Error monitoring:** errors go to the platform logs only. Add Sentry or similar.
-- **Legal:** there are no privacy policy or terms pages. Research inputs are sent to Google Gemini, which the
-  privacy policy must say.
-- **Cost control per account:** besides the rate limits, there is no monthly quota or billing. Watch Gemini spend.
+- **Error monitoring for the web app:** worker alerts exist (see above); web-app errors go to Vercel's logs only.
+  Add Sentry or similar.
+- **Legal review:** the terms and privacy pages are plain-language drafts that describe how the product works.
+  Have a lawyer review them, add the operating company's details and governing law, and set
+  `SYNTHETICLAB_CONTACT_EMAIL`.
+- **Billing:** monthly usage limits exist per account, but there are no paid plans yet.

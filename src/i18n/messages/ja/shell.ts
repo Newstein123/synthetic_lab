@@ -55,7 +55,7 @@ const shell: typeof en = {
   },
   delete: "削除",
   deleted: "削除しました",
-  loadDemo: "InvoiceProデモを読み込む",
+  loadDemo: "デモプロジェクトを読み込む",
   demoLoaded: "デモプロジェクトを読み込みました。含まれる内容はすべてデモとして表示されます。",
   removeDemo: "デモを削除",
   removeDemoConfirm: "デモプロジェクトとその中のすべてを削除しますか？",

@@ -1,4 +1,5 @@
 import "server-only";
+import { assertWithinAiBudget, assertWithinTaskAttempts } from "@/lib/ai/usage";
 import { activeModel } from "@/lib/ai/gemini-client";
 import { simulationPrompt } from "@/lib/ai/prompts/simulation.v2";
 import { researchAnalysisPrompt } from "@/lib/ai/prompts/research-analysis.v3";
@@ -51,10 +52,12 @@ export async function createRun({ db }: Session, experimentId: string): Promise<
       }
     } else {
       // Logged-in tests may legitimately redirect anonymous visitors to a login page.
-      const preflight = await preflightStartUrl(project.test_url, project.test_allowed_domains);
+      const preflight = await preflightStartUrl(project.test_url, project.test_allowed_domains, { accessToken: project.test_access_token });
       if (!preflight.ok) throw new InputError(`The test website can't be opened: ${preflight.reason}`);
     }
   }
+  await assertWithinAiBudget(db);
+  if (usability) await assertWithinTaskAttempts(db, participantIds.length * questions.length);
   const { count: active } = await db
     .from("simulation_runs")
     .select("id", { count: "exact", head: true })
@@ -98,6 +101,7 @@ export async function createRun({ db }: Session, experimentId: string): Promise<
           allowed_domains: project.test_allowed_domains,
           max_steps_per_task: experiment.max_steps_per_task,
           use_session: experiment.use_test_session,
+          auto_approve: project.test_auto_approve,
         }
       : undefined,
     stimuli: (usability ? [] : stimuli).map((st, i) => ({
@@ -210,13 +214,19 @@ export type BrowserStepView = BrowserStepRow & { screenshot_url: string | null }
 /** Recorded browser steps of a usability run, with short-lived screenshot URLs. */
 export async function loadBrowserEvidence(db: Db, runId: string, responses: { id: string; live_screenshot_path: string | null }[]) {
   const stepRows = must(await db.from("browser_steps").select("*").eq("run_id", runId).order("step_index"), "steps");
-  const paths = [...new Set([...stepRows.map((s) => s.screenshot_path), ...responses.map((r) => r.live_screenshot_path)].filter((p): p is string => Boolean(p)))];
+  // Paths starting with "/" are the demo recording's static files, served by the app itself.
+  const paths = [
+    ...new Set([...stepRows.map((s) => s.screenshot_path), ...responses.map((r) => r.live_screenshot_path)].filter((p): p is string => Boolean(p) && !p!.startsWith("/"))),
+  ];
   const urls = new Map<string, string>();
   if (paths.length) {
     const { data } = await db.storage.from("browser-shots").createSignedUrls(paths, 3600);
     for (const d of data ?? []) if (d.path && d.signedUrl) urls.set(d.path, d.signedUrl);
   }
-  const steps: BrowserStepView[] = stepRows.map((s) => ({ ...s, screenshot_url: s.screenshot_path ? urls.get(s.screenshot_path) ?? null : null }));
+  const steps: BrowserStepView[] = stepRows.map((s) => ({
+    ...s,
+    screenshot_url: s.screenshot_path?.startsWith("/") ? s.screenshot_path : s.screenshot_path ? (urls.get(s.screenshot_path) ?? null) : null,
+  }));
   const liveShots: Record<string, string> = {};
   for (const r of responses) if (r.live_screenshot_path && urls.has(r.live_screenshot_path)) liveShots[r.id] = urls.get(r.live_screenshot_path)!;
   return { steps, liveShots };

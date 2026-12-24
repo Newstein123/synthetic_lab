@@ -34,6 +34,7 @@ export async function signUpAndConfirm(page: Page, email: string, password: stri
   if (name) await page.getByLabel("Name").fill(name);
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
+  await page.getByLabel(/I agree to the Terms of service/).check();
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page.getByText(`We sent a confirmation link to ${email}`)).toBeVisible();
   await page.goto(await findEmailLink(email, /\/auth\/v1\/verify/));

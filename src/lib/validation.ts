@@ -53,6 +53,19 @@ export const testTargetInput = z.object({
   test_authorization_note: text(500).default(""),
 });
 
+export const testAccessInput = z
+  .object({ rotate_access_token: z.literal(true).optional(), auto_approve: z.boolean().optional() })
+  .refine((v) => v.rotate_access_token || v.auto_approve !== undefined, { message: "Nothing to change" });
+
+/** One input for the hidden login browser (page coordinates in its 1280×800 viewport). */
+export const liveInput = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("click"), x: z.number().int().min(0).max(1280), y: z.number().int().min(0).max(800) }),
+  z.object({ kind: z.literal("type"), text: z.string().min(1).max(500) }),
+  z.object({ kind: z.literal("key"), key: z.enum(["Enter", "Tab", "Backspace", "Escape", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Delete", "Space"]) }),
+  z.object({ kind: z.literal("scroll"), dy: z.number().int().min(-2000).max(2000) }),
+  z.object({ kind: z.literal("back") }),
+]);
+
 export const approvalInput = z.object({
   response_id: uuid,
   decision: z.enum(["approved", "denied"]),

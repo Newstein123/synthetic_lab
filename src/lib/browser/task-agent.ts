@@ -12,7 +12,8 @@ import type { GuardedSession } from "./session";
  * the reliability evaluation (in memory) run exactly the same agent.
  */
 
-export type TaskOutcome = "completed" | "failed" | "gave_up" | "step_limit" | "cancelled";
+/** "blocked": the site showed a bot check (Cloudflare, CAPTCHA…), which is not a usability failure. */
+export type TaskOutcome = "completed" | "failed" | "gave_up" | "step_limit" | "cancelled" | "blocked";
 
 export interface StepRecord {
   step_index: number;
@@ -69,6 +70,8 @@ export async function attemptTask(
   const confusion: string[] = [];
   const visited: string[] = [];
   const recent: string[] = [];
+  // The tester's own notes per page, given to the verifier to check claims against.
+  const notes: string[] = [];
   let invalidStreak = 0;
   let rejectedClaims = 0;
   let model: string | null = null;
@@ -88,7 +91,14 @@ export async function attemptTask(
   for (let step = 0; step < maxSteps; step++) {
     if (await hooks.cancelled()) return finish("cancelled", step, "", null);
 
-    // 1. Observe and capture evidence.
+    // 1. Observe and capture evidence. A bot check ends the attempt before any model call.
+    const wall = await session.botWall();
+    if (wall) {
+      const shot = await captureScreenshot(page);
+      const screenshot_path = await hooks.saveScreenshot(step, shot);
+      await hooks.saveStep({ step_index: step, action_type: "wait", url_before: page.url(), url_after: page.url(), outcome: "blocked", error: `The site showed ${wall}`, screenshot_path, duration_ms: 0 });
+      return finish("blocked", step, "", `the site showed ${wall}`);
+    }
     const obs = await observe(page);
     visited.push(new URL(obs.url).pathname);
     const shot = await captureScreenshot(page);
@@ -113,6 +123,7 @@ export async function attemptTask(
       continue;
     }
     if (plan.confusion) confusion.push(plan.confusion);
+    notes.push(`#${step + 1} on ${new URL(obs.url).pathname}: ${plan.observation_summary}`);
 
     // 3. Validate against the current page and the network policy.
     const validation = await validateAction(plan, obs, input.allowedDomains);
@@ -155,10 +166,18 @@ export async function attemptTask(
         await hooks.saveStep({ ...base, url_after: obs.url, outcome: "success", duration_ms: Date.now() - started });
         return finish("gave_up", step + 1, plan.thought, null);
       }
-      const verdict = await verifyTaskCompletion({ task, claim: plan.thought, observation: obs }, shot).then(
+      const verdict = await verifyTaskCompletion({ task, claim: plan.thought, observation: obs, notes: notes.slice(-13, -1) }, shot).then(
         (r) => r.data,
-        (): VerifierOutput => ({ completed: false, evidence: "The verifier failed to respond.", confidence: "low" }),
+        (): VerifierOutput => ({ completed: false, evidence: "The verifier failed to respond.", confidence: "low", unsupported_claims: [] }),
       );
+      // A claim that something was checked or matched must be backed by what the tester actually saw.
+      if (verdict.completed && verdict.unsupported_claims.length) {
+        const unsupported = verdict.unsupported_claims.join("; ");
+        await hooks.saveStep({ ...base, url_after: obs.url, outcome: "rejected", error: `Claim not supported by what was seen: ${unsupported}`, duration_ms: Date.now() - started });
+        history.push(`#${step + 1} finish(completed) → REJECTED: your claim includes things you did not observe (${unsupported}). Go and check them, or finish without claiming them.`);
+        if (++rejectedClaims >= 2) return finish("failed", step + 1, plan.thought, `claims could not be verified: ${unsupported}`);
+        continue;
+      }
       if (verdict.completed) {
         await hooks.saveStep({ ...base, url_after: obs.url, outcome: "success", duration_ms: Date.now() - started });
         return finish("completed", step + 1, plan.thought, `verified: ${verdict.evidence}`);

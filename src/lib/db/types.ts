@@ -47,7 +47,10 @@ export interface ExperimentConfig {
   /** Screens shown to participants. Absent on runs created before stimuli existed. */
   stimuli?: { id: string; ref: string; caption: string; storage_path: string; mime_type: string }[];
   /** Usability tests only: the authorized website and step limit. */
-  target?: { url: string; allowed_domains: string[]; max_steps_per_task: number; use_session?: boolean };
+  /** auto_approve: the owner pre-approved risky clicks on their test site for this run. */
+  /** Demo runs copied from a recording of a real run: when, with which model, on which site. */
+  recorded?: { date: string; model: string; site: string };
+  target?: { url: string; allowed_domains: string[]; max_steps_per_task: number; use_session?: boolean; auto_approve?: boolean };
 }
 
 export type FindingTypeValue = FindingType;

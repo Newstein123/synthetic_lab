@@ -13,6 +13,7 @@ const auth: typeof en = {
   name: "名前",
   email: "メールアドレス",
   password: "パスワード",
+  agree: { before: "", terms: "利用規約", middle: "と", privacy: "プライバシーポリシー", after: "に同意します。" },
   passwordHint: "8文字以上。",
   forgotPassword: "パスワードをお忘れですか？",
   signIn: "ログイン",

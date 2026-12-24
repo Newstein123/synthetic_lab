@@ -23,7 +23,33 @@ export type Database = {
           }
         },"public": {
           Tables: {
-            "browser_steps": {
+            "ai_usage": {
+                  Row: {
+                    "cost_usd": number,"created_at": string,"id": string,"input_tokens": number,"model": string,"output_tokens": number,"owner_id": string,"project_id": string | null,"purpose": string,"run_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "cost_usd"?: number,"created_at"?: string,"id"?: string,"input_tokens"?: number,"model": string,"output_tokens"?: number,"owner_id": string,"project_id"?: string | null,"purpose": string,"run_id"?: string | null
+                  }
+                  Update: {
+                    "cost_usd"?: number,"created_at"?: string,"id"?: string,"input_tokens"?: number,"model"?: string,"output_tokens"?: number,"owner_id"?: string,"project_id"?: string | null,"purpose"?: string,"run_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "ai_usage_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "projects"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ai_usage_run_id_fkey"
+      columns: ["run_id"]
+isOneToOne: false
+      referencedRelation: "simulation_runs"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"browser_steps": {
                   Row: {
                     "action_type": string,"ai_confusion": string | null,"ai_thought": string | null,"created_at": string,"duration_ms": number,"error": string | null,"id": string,"outcome": string,"owner_id": string,"response_id": string,"run_id": string,"screenshot_path": string | null,"step_index": number,"target_description": string | null,"url_after": string | null,"url_before": string | null,"value": string | null
                   }
@@ -163,14 +189,14 @@ isOneToOne: false
                   ]
                 },"projects": {
                   Row: {
-                    "created_at": string,"description": string,"id": string,"industry": string,"is_demo": boolean,"name": string,"owner_id": string,"problem_statement": string,"product_stage": string,"research_language": string,"research_objectives": (string)[],"status": string,"target_audience": string,"target_market": string,"test_allowed_domains": (string)[],"test_authorization_note": string,"test_authorized_at": string | null,"test_url": string | null,"updated_at": string
+                    "created_at": string,"description": string,"id": string,"industry": string,"is_demo": boolean,"name": string,"owner_id": string,"problem_statement": string,"product_stage": string,"research_language": string,"research_objectives": (string)[],"status": string,"target_audience": string,"target_market": string,"test_access_token": string | null,"test_allowed_domains": (string)[],"test_authorization_note": string,"test_authorized_at": string | null,"test_auto_approve": boolean,"test_url": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"description"?: string,"id"?: string,"industry"?: string,"is_demo"?: boolean,"name": string,"owner_id"?: string,"problem_statement"?: string,"product_stage"?: string,"research_language"?: string,"research_objectives"?: (string)[],"status"?: string,"target_audience"?: string,"target_market"?: string,"test_allowed_domains"?: (string)[],"test_authorization_note"?: string,"test_authorized_at"?: string | null,"test_url"?: string | null,"updated_at"?: string
+                    "created_at"?: string,"description"?: string,"id"?: string,"industry"?: string,"is_demo"?: boolean,"name": string,"owner_id"?: string,"problem_statement"?: string,"product_stage"?: string,"research_language"?: string,"research_objectives"?: (string)[],"status"?: string,"target_audience"?: string,"target_market"?: string,"test_access_token"?: string | null,"test_allowed_domains"?: (string)[],"test_authorization_note"?: string,"test_authorized_at"?: string | null,"test_auto_approve"?: boolean,"test_url"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "created_at"?: string,"description"?: string,"id"?: string,"industry"?: string,"is_demo"?: boolean,"name"?: string,"owner_id"?: string,"problem_statement"?: string,"product_stage"?: string,"research_language"?: string,"research_objectives"?: (string)[],"status"?: string,"target_audience"?: string,"target_market"?: string,"test_allowed_domains"?: (string)[],"test_authorization_note"?: string,"test_authorized_at"?: string | null,"test_url"?: string | null,"updated_at"?: string
+                    "created_at"?: string,"description"?: string,"id"?: string,"industry"?: string,"is_demo"?: boolean,"name"?: string,"owner_id"?: string,"problem_statement"?: string,"product_stage"?: string,"research_language"?: string,"research_objectives"?: (string)[],"status"?: string,"target_audience"?: string,"target_market"?: string,"test_access_token"?: string | null,"test_allowed_domains"?: (string)[],"test_authorization_note"?: string,"test_authorized_at"?: string | null,"test_auto_approve"?: boolean,"test_url"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     
@@ -345,16 +371,36 @@ isOneToOne: false
       referencedColumns: ["id","owner_id"]
     }
                   ]
-                },"test_sessions": {
+                },"test_session_inputs": {
                   Row: {
-                    "claimed_by": string | null,"cookie_count": number,"created_at": string,"domains": (string)[],"encrypted_state": string | null,"error": string | null,"expires_at": string | null,"heartbeat_at": string | null,"id": string,"owner_id": string,"project_id": string,"recorded_at": string | null,"source": string,"status": string,"updated_at": string
+                    "created_at": string,"dy": number | null,"id": number,"key": string | null,"kind": string,"owner_id": string,"payload": string | null,"session_id": string,"x": number | null,"y": number | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "claimed_by"?: string | null,"cookie_count"?: number,"created_at"?: string,"domains"?: (string)[],"encrypted_state"?: string | null,"error"?: string | null,"expires_at"?: string | null,"heartbeat_at"?: string | null,"id"?: string,"owner_id"?: string,"project_id": string,"recorded_at"?: string | null,"source": string,"status"?: string,"updated_at"?: string
+                    "created_at"?: string,"dy"?: number | null,"id"?: never,"key"?: string | null,"kind": string,"owner_id"?: string,"payload"?: string | null,"session_id": string,"x"?: number | null,"y"?: number | null
                   }
                   Update: {
-                    "claimed_by"?: string | null,"cookie_count"?: number,"created_at"?: string,"domains"?: (string)[],"encrypted_state"?: string | null,"error"?: string | null,"expires_at"?: string | null,"heartbeat_at"?: string | null,"id"?: string,"owner_id"?: string,"project_id"?: string,"recorded_at"?: string | null,"source"?: string,"status"?: string,"updated_at"?: string
+                    "created_at"?: string,"dy"?: number | null,"id"?: never,"key"?: string | null,"kind"?: string,"owner_id"?: string,"payload"?: string | null,"session_id"?: string,"x"?: number | null,"y"?: number | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "test_session_inputs_session_id_fkey"
+      columns: ["session_id"]
+isOneToOne: false
+      referencedRelation: "test_sessions"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"test_sessions": {
+                  Row: {
+                    "claimed_by": string | null,"cookie_count": number,"created_at": string,"domains": (string)[],"encrypted_state": string | null,"error": string | null,"expires_at": string | null,"frame_seq": number,"heartbeat_at": string | null,"id": string,"live_frame": string | null,"live_url": string | null,"owner_id": string,"project_id": string,"recorded_at": string | null,"source": string,"status": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "claimed_by"?: string | null,"cookie_count"?: number,"created_at"?: string,"domains"?: (string)[],"encrypted_state"?: string | null,"error"?: string | null,"expires_at"?: string | null,"frame_seq"?: number,"heartbeat_at"?: string | null,"id"?: string,"live_frame"?: string | null,"live_url"?: string | null,"owner_id"?: string,"project_id": string,"recorded_at"?: string | null,"source": string,"status"?: string,"updated_at"?: string
+                  }
+                  Update: {
+                    "claimed_by"?: string | null,"cookie_count"?: number,"created_at"?: string,"domains"?: (string)[],"encrypted_state"?: string | null,"error"?: string | null,"expires_at"?: string | null,"frame_seq"?: number,"heartbeat_at"?: string | null,"id"?: string,"live_frame"?: string | null,"live_url"?: string | null,"owner_id"?: string,"project_id"?: string,"recorded_at"?: string | null,"source"?: string,"status"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -379,13 +425,32 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"worker_heartbeats": {
+                  Row: {
+                    "busy": boolean,"last_seen_at": string,"login_recording": boolean,"started_at": string,"version": string,"worker_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "busy"?: boolean,"last_seen_at"?: string,"login_recording"?: boolean,"started_at"?: string,"version"?: string,"worker_id": string
+                  }
+                  Update: {
+                    "busy"?: boolean,"last_seen_at"?: string,"login_recording"?: boolean,"started_at"?: string,"version"?: string,"worker_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 }
           }
           Views: {
             [_ in never]: never
           }
           Functions: {
-            "claim_browser_run":
+            "ai_usage_summary":
+{ Args: { "for_run"?: string,"since"?: string }; Returns: {
+              "calls": number,"cost_usd": number,"input_tokens": number,"output_tokens": number
+            }[]
+                           },
+"claim_browser_run":
 { Args: { "stale_after"?: string,"worker_id": string }; Returns: {
               "analysis_error": string | null,
 "analysis_status": string,
@@ -428,8 +493,11 @@ isOneToOne: false
 "encrypted_state": string | null,
 "error": string | null,
 "expires_at": string | null,
+"frame_seq": number,
 "heartbeat_at": string | null,
 "id": string,
+"live_frame": string | null,
+"live_url": string | null,
 "owner_id": string,
 "project_id": string,
 "recorded_at": string | null,
