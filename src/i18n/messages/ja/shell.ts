@@ -1,14 +1,14 @@
 import type en from "../en/shell";
 
 const shell: typeof en = {
-  tagline: "プロダクトリサーチ＆シミュレーション",
+  tagline: "AI ユーザビリティテスト",
   mainNav: "メイン",
   nav: {
     overview: "概要",
     projects: "プロジェクト",
     syntheticUsers: "シンセティックユーザー",
-    experiments: "リサーチ実験",
-    runs: "シミュレーション実行",
+    experiments: "ユーザビリティテスト",
+    runs: "テスト実行",
     reports: "レポート",
     decisions: "意思決定センター",
     settings: "設定",
@@ -55,8 +55,8 @@ const shell: typeof en = {
   },
   delete: "削除",
   deleted: "削除しました",
-  loadDemo: "デモプロジェクトを読み込む",
-  demoLoaded: "デモプロジェクトを読み込みました。含まれる内容はすべてデモとして表示されます。",
+  loadDemo: "デモを読み込む",
+  demoLoaded: "デモを読み込みました。含まれる内容はすべてデモとして表示されます。",
   removeDemo: "デモを削除",
   removeDemoConfirm: "デモプロジェクトとその中のすべてを削除しますか？",
   demoRemoved: "デモを削除しました",

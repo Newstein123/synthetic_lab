@@ -7,7 +7,7 @@ import { signUpAndConfirm } from "./mailhog";
  */
 test("demo: recorded usability test with issues, screenshots and replay", async ({ page }) => {
   await signUpAndConfirm(page, `demo-${Date.now()}@example.test`, "correct-horse-45");
-  await page.getByRole("button", { name: "Load demo projects" }).click();
+  await page.getByRole("button", { name: "Load demo" }).click();
   await expect(page.getByRole("heading", { name: "Sauce Demo shop" })).toBeVisible();
   await expect(page.getByText(/This demo project was loaded with example results/)).toBeVisible();
 

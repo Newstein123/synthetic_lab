@@ -21,7 +21,7 @@ test("Japanese: switch language, sign up, create a Japanese project and experime
   await page.goto(await findEmailLink(email, /\/auth\/v1\/verify/));
   await expect(page.getByRole("heading", { name: "概要" })).toBeVisible();
 
-  await page.getByRole("link", { name: "新規リサーチプロジェクト" }).click();
+  await page.getByRole("link", { name: "新規プロジェクト", exact: true }).click();
   await expect(page.getByLabel("リサーチの言語")).toHaveValue("ja");
   await page.getByLabel("プロジェクト名").fill("家計簿アプリ");
   await page.getByLabel("プロダクトの説明").fill("共働き世帯向けの家計簿アプリ。");
@@ -29,7 +29,10 @@ test("Japanese: switch language, sign up, create a Japanese project and experime
   await expect(page.getByRole("heading", { name: "家計簿アプリ" })).toBeVisible();
 
   // Templates follow the research language.
-  await page.getByRole("link", { name: "新規実験" }).first().click();
+  await page.getByRole("link", { name: "新規テスト" }).first().click();
+  // An interview type, in the URL so it survives the language switch below.
+  await page.waitForURL(/\/experiments\/new/);
+  await page.goto(`${page.url()}&type=problem_discovery`);
   await expect(page.getByText("最後にこの課題に直面したときのことを", { exact: false }).first()).toBeVisible();
 
   // Switching back to English changes the UI but not the project's research language.

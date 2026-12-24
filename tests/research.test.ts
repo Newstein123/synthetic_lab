@@ -3,7 +3,7 @@ import { evidenceProblem, keepGroundedFindings, quoteAppears } from "@/lib/ai/re
 import { reportRefProblem, type ReportOutput } from "@/lib/ai/report-generator";
 import { checkResponse } from "@/lib/ai/response-validator";
 import type { ExperimentConfig } from "@/lib/db/types";
-import { profileChanged, type PersonaProfile } from "@/lib/domain";
+import { EXPERIMENT_TYPES, offeredExperimentTypes, profileChanged, type PersonaProfile } from "@/lib/domain";
 import { compareRuns } from "@/lib/research/compare";
 import { diversityProblem, findRepetitiveResponses, findSimilarPersonas } from "@/lib/research/diversity";
 import { ruleFindings, usabilityFindings, type RuleResponse } from "@/lib/research/rules";
@@ -311,5 +311,17 @@ describe("usability findings", () => {
     expect(titles).toContain("Participants repeated the same click:a");
     expect(titles).toContain("Participants navigated back and forth:b");
     expect(titles).toContain("Some actions were blocked or denied:c");
+  });
+});
+
+describe("offered experiment types", () => {
+  it("offers only usability tests by default, keeping an existing experiment's own type", () => {
+    expect(offeredExperimentTypes(false)).toEqual(["usability_test"]);
+    expect(offeredExperimentTypes(false, "usability_test")).toEqual(["usability_test"]);
+    expect(offeredExperimentTypes(false, "pricing_exploration")).toEqual(["usability_test", "pricing_exploration"]);
+  });
+
+  it("offers every type when interview types are turned on", () => {
+    expect(offeredExperimentTypes(true)).toEqual([...EXPERIMENT_TYPES]);
   });
 });

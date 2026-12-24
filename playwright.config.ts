@@ -21,7 +21,7 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: `AI_PROVIDER=mock SYNTHETICLAB_ALLOW_LOCAL_TARGETS=true NEXT_DIST_DIR=.next-e2e npx next dev -p ${PORT}`,
+      command: `AI_PROVIDER=mock SYNTHETICLAB_ALLOW_LOCAL_TARGETS=true SYNTHETICLAB_RESEARCH_TYPES=true NEXT_DIST_DIR=.next-e2e npx next dev -p ${PORT}`,
       url: `http://localhost:${PORT}/login`,
       reuseExistingServer: false,
       timeout: 120_000,

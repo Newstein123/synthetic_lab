@@ -1,13 +1,13 @@
 // App shell (sidebar, navigation, error pages) and shared components.
 const shell = {
-  tagline: "Product research & simulation",
+  tagline: "AI usability testing",
   mainNav: "Main",
   nav: {
     overview: "Overview",
     projects: "Projects",
     syntheticUsers: "Synthetic Users",
-    experiments: "Research Experiments",
-    runs: "Simulation Runs",
+    experiments: "Usability tests",
+    runs: "Test runs",
     reports: "Reports",
     decisions: "Decision Center",
     settings: "Settings",
@@ -54,8 +54,8 @@ const shell = {
   },
   delete: "Delete",
   deleted: "Deleted",
-  loadDemo: "Load demo projects",
-  demoLoaded: "Demo projects loaded. Everything in them is labelled as demo data.",
+  loadDemo: "Load demo",
+  demoLoaded: "Demo loaded. Everything in it is labelled as demo data.",
   removeDemo: "Remove demo data",
   removeDemoConfirm: "Remove the demo project and everything in it?",
   demoRemoved: "Demo data removed",

@@ -8,7 +8,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { aiStatus } from "@/lib/ai/gemini-client";
 import { requireSession } from "@/lib/auth";
 import { config } from "@/lib/config";
-import { experimentTemplate } from "@/lib/domain";
+import { experimentTemplate, offeredExperimentTypes } from "@/lib/domain";
 import { builderProjects } from "@/lib/repo/builder-data";
 import { getMessages } from "@/i18n/server";
 
@@ -21,10 +21,12 @@ export default async function NewExperimentPage({ searchParams }: PageProps<"/[l
   const t = (await getMessages()).experiments;
   const params = await searchParams;
   const requested = params.project;
-  const usability = params.type === "usability_test";
+  const types = offeredExperimentTypes(config.researchTypes);
+  // A usability test unless another offered type is asked for (?type=…).
+  const type = types.find((option) => option === params.type) ?? "usability_test";
   const projects = await builderProjects(db);
   const project = projects.find((p) => p.id === requested) ?? projects[0];
-  const template = experimentTemplate(usability ? "usability_test" : "problem_discovery", project?.research_language ?? "en");
+  const template = experimentTemplate(type, project?.research_language ?? "en");
 
   return (
     <>
@@ -46,12 +48,13 @@ export default async function NewExperimentPage({ searchParams }: PageProps<"/[l
       ) : (
         <ExperimentBuilder
           projects={projects}
+          types={types}
           aiEnabled={aiStatus().configured}
           limits={{ maxQuestions: config.limits.maxQuestions, maxParticipants: config.limits.maxParticipants }}
           initial={{
             project_id: project.id,
             name: "",
-            type: usability ? "usability_test" : "problem_discovery",
+            type,
             objective: "",
             hypothesis: "",
             additional_context: "",

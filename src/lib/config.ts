@@ -27,6 +27,13 @@ export const config = {
   get allowLocalTargets() {
     return process.env.SYNTHETICLAB_ALLOW_LOCAL_TARGETS === "true";
   },
+  /**
+   * The interview-style experiment types (problem discovery, pricing, …). Off by default: the product
+   * focuses on usability tests of live websites. Existing interview experiments and reports still open.
+   */
+  get researchTypes() {
+    return process.env.SYNTHETICLAB_RESEARCH_TYPES === "true";
+  },
   /** Public contact address shown on the terms and privacy pages. */
   get contactEmail() {
     return process.env.SYNTHETICLAB_CONTACT_EMAIL ?? "";

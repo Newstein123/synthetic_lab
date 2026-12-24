@@ -11,7 +11,7 @@ test("usability test: authorized site → browser worker → approval → eviden
   await signUpAndConfirm(page, `ux-${Date.now()}@example.test`, "correct-horse-45");
 
   // Project with an authorized test website. Cloud metadata addresses are refused.
-  await page.getByRole("link", { name: "New research project" }).click();
+  await page.getByRole("link", { name: "New project", exact: true }).click();
   await page.getByLabel("Project name").fill("Acme Invoices UX");
   await page.getByRole("button", { name: "Create project" }).click();
   await expect(page.getByRole("heading", { name: "Acme Invoices UX" })).toBeVisible();
@@ -39,7 +39,7 @@ test("usability test: authorized site → browser worker → approval → eviden
 
   // Usability experiment: the two template tasks plus a risky one.
   await page.goto(projectUrl);
-  await page.getByRole("link", { name: "New experiment" }).click();
+  await page.getByRole("link", { name: "New test" }).click();
   await page.getByLabel("Experiment name").fill("Acme first visit");
   await page.getByLabel("Experiment type").selectOption("usability_test");
   await expect(page.getByLabel("Completion condition 1")).toHaveValue(/plan prices/);
@@ -47,7 +47,7 @@ test("usability test: authorized site → browser worker → approval → eviden
   await page.getByRole("textbox", { name: "Task 3" }).fill("Delete your account.");
   await page.getByLabel("Completion condition 3").fill("The site confirms that the account was deleted.");
   await expect(page.getByText("3 task attempts in a real browser")).toBeVisible();
-  await page.getByRole("button", { name: "Save and start simulation" }).click();
+  await page.getByRole("button", { name: "Save and start test" }).click();
 
   // The worker runs the tasks; the delete click waits for approval, which we deny.
   await expect(page).toHaveURL(/\/runs\//);

@@ -15,7 +15,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useMessages } from "@/i18n/client";
 import { fmt, plural } from "@/i18n/format";
 import { api, toastError } from "@/lib/api-client";
-import { EXPERIMENT_TYPES, experimentTemplate, isUsability, type ExperimentType, type ResearchLanguage } from "@/lib/domain";
+import { experimentTemplate, isUsability, type ExperimentType, type ResearchLanguage } from "@/lib/domain";
 import { cn } from "@/lib/utils";
 import { StimuliPanel, type StimulusItem } from "@/components/stimuli/stimuli-panel";
 import { TestSessionPanel } from "@/components/projects/test-session-panel";
@@ -57,12 +57,15 @@ export interface ExperimentValues {
 
 export function ExperimentBuilder({
   projects,
+  types: offered,
   initial,
   aiEnabled,
   limits,
   stimuli = [],
 }: {
   projects: BuilderProject[];
+  /** Types to choose from; with only one, no choice is shown. */
+  types: ExperimentType[];
   initial: ExperimentValues;
   aiEnabled: boolean;
   limits: { maxQuestions: number; maxParticipants: number };
@@ -87,6 +90,8 @@ export function ExperimentBuilder({
   const language = project?.research_language ?? "en";
   const info = experimentTemplate(form.type, language);
   const usability = isUsability(form.type);
+  // Wording for the chosen type: usability tests talk about tasks and testers.
+  const c = usability ? { ...t, ...t.usability } : t;
   // Empty, or still exactly this type's template: safe to replace without asking.
   const questionsUntouched =
     questions.every((q) => !q.text.trim()) ||
@@ -202,8 +207,8 @@ export function ExperimentBuilder({
       <div className="space-y-6 lg:col-span-2">
         <Card>
           <CardHeader>
-            <CardTitle>{t.designTitle}</CardTitle>
-            <CardDescription>{t.designDescription}</CardDescription>
+            <CardTitle>{c.designTitle}</CardTitle>
+            <CardDescription>{c.designDescription}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
@@ -225,47 +230,49 @@ export function ExperimentBuilder({
               )}
               <div className="space-y-2 sm:col-span-2">
                 <Label htmlFor="e-name">{t.name}</Label>
-                <Input id="e-name" required maxLength={160} value={form.name} onChange={(e) => set("name", e.target.value)} placeholder={t.namePlaceholder} />
+                <Input id="e-name" required maxLength={160} value={form.name} onChange={(e) => set("name", e.target.value)} placeholder={c.namePlaceholder} />
               </div>
-              <div className="space-y-2 sm:col-span-2">
-                <Label htmlFor="e-type">{t.type}</Label>
-                <NativeSelect id="e-type" value={form.type} onChange={(e) => changeType(e.target.value as ExperimentType)}>
-                  {EXPERIMENT_TYPES.map((type) => (
-                    <option key={type} value={type}>
-                      {types[type].label}
-                    </option>
-                  ))}
-                </NativeSelect>
-                <p className="text-xs text-muted-foreground">{types[form.type].description}</p>
-                {!usability && project?.test_url && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs text-indigo-950">
-                    <span>
-                      {t.interviewNoticeBefore} <span className="font-medium break-all">{project.test_url}</span>
-                      {t.interviewNoticeAfter}
-                    </span>
-                    <Button type="button" size="sm" variant="outline" onClick={() => changeType("usability_test")}>
-                      {t.switchToUsability}
-                    </Button>
-                  </div>
-                )}
-              </div>
+              {offered.length > 1 && (
+                <div className="space-y-2 sm:col-span-2">
+                  <Label htmlFor="e-type">{t.type}</Label>
+                  <NativeSelect id="e-type" value={form.type} onChange={(e) => changeType(e.target.value as ExperimentType)}>
+                    {offered.map((type) => (
+                      <option key={type} value={type}>
+                        {types[type].label}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                  <p className="text-xs text-muted-foreground">{types[form.type].description}</p>
+                  {!usability && project?.test_url && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs text-indigo-950">
+                      <span>
+                        {t.interviewNoticeBefore} <span className="font-medium break-all">{project.test_url}</span>
+                        {t.interviewNoticeAfter}
+                      </span>
+                      <Button type="button" size="sm" variant="outline" onClick={() => changeType("usability_test")}>
+                        {t.switchToUsability}
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              )}
               <div className="space-y-2">
                 <Label htmlFor="e-objective">{t.researchObjective}</Label>
-                <Textarea id="e-objective" rows={3} maxLength={2000} value={form.objective} onChange={(e) => set("objective", e.target.value)} placeholder={t.objectivePlaceholder} />
+                <Textarea id="e-objective" rows={3} maxLength={2000} value={form.objective} onChange={(e) => set("objective", e.target.value)} placeholder={c.objectivePlaceholder} />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="e-hypothesis">{t.researchHypothesis}</Label>
-                <Textarea id="e-hypothesis" rows={3} maxLength={2000} value={form.hypothesis} onChange={(e) => set("hypothesis", e.target.value)} placeholder={t.hypothesisPlaceholder} />
+                <Textarea id="e-hypothesis" rows={3} maxLength={2000} value={form.hypothesis} onChange={(e) => set("hypothesis", e.target.value)} placeholder={c.hypothesisPlaceholder} />
               </div>
               <div className="space-y-2 sm:col-span-2">
-                <Label htmlFor="e-context">{t.contextLabel}</Label>
+                <Label htmlFor="e-context">{c.contextLabel}</Label>
                 <Textarea
                   id="e-context"
                   rows={4}
                   maxLength={6000}
                   value={form.additional_context}
                   onChange={(e) => set("additional_context", e.target.value)}
-                  placeholder={t.contextPlaceholder}
+                  placeholder={c.contextPlaceholder}
                 />
               </div>
               <div className="space-y-2 sm:col-span-2">
@@ -365,9 +372,9 @@ export function ExperimentBuilder({
       <div className="space-y-6">
         <Card>
           <CardHeader>
-            <CardTitle>{t.participantsTitle}</CardTitle>
+            <CardTitle>{c.participantsTitle}</CardTitle>
             <CardDescription>
-              {fmt(t.participantsSelected, { selected: form.participant_ids.length, max: limits.maxParticipants })}
+              {fmt(c.participantsSelected, { selected: form.participant_ids.length, max: limits.maxParticipants })}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -411,7 +418,7 @@ export function ExperimentBuilder({
         <Card>
           <CardContent className="space-y-3">
             <div className="text-sm text-muted-foreground">
-              {plural(t.questionCount, validQuestions)} × {plural(t.participantCount, form.participant_ids.length)} ={" "}
+              {plural(c.questionCount, validQuestions)} × {plural(c.participantCount, form.participant_ids.length)} ={" "}
               <strong className="text-foreground">
                 {fmt(usability ? t.taskAttemptsTotal : t.responsesTotal, { count: validQuestions * form.participant_ids.length })}
               </strong>
@@ -420,7 +427,7 @@ export function ExperimentBuilder({
               {busy === "save" ? <Loader2 className="animate-spin" /> : <Save />} {t.saveDraft}
             </Button>
             <Button type="button" className="w-full" disabled={!canRun || busy !== null} onClick={() => save(true)}>
-              {busy === "run" ? <Loader2 className="animate-spin" /> : <Play />} {t.saveAndStart}
+              {busy === "run" ? <Loader2 className="animate-spin" /> : <Play />} {c.saveAndStart}
             </Button>
             {missingCriteria && <p className="text-xs text-amber-800">{t.missingCriteria}</p>}
             {missingSite && <p className="text-xs text-amber-800">{t.missingSite}</p>}

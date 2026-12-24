@@ -1,14 +1,17 @@
 # SyntheticLab
 
-**Understand your potential customers. Experiment with your product ideas. Make better decisions before you build.**
+**Watch AI testers try your website before your users do.**
 
-SyntheticLab is an AI-powered product research and simulation platform. Founders and product teams describe a
-product, generate synthetic customer profiles with Gemini, run research experiments against them, and get an
-evidence-linked report plus a real-world validation plan.
+SyntheticLab runs AI usability tests on live websites. You describe your customers and the tasks they come to do;
+AI testers based on them try those tasks in a real browser, and you get a ranked list of the issues that got in
+their way, with screenshots and a replay of every attempt.
 
 ```
-Create project → Generate synthetic users → Create experiment → Run AI simulation → Analyse results → Report → Decisions
+Create project → Add the website to test → Create AI testers → Set up a test → Run it → Issues report → Decisions
 ```
+
+The interview-style experiments (problem discovery, concept, feature, pricing and messaging research) are still in
+the code but hidden by default; `SYNTHETICLAB_RESEARCH_TYPES=true` offers them again. Existing ones always open.
 
 > Synthetic users are AI simulations, not real customers. SyntheticLab labels every synthetic artefact, separates
 > observations from AI interpretation, and never presents simulated findings as verified market research.

@@ -1,20 +1,20 @@
 const overview = {
   title: "Overview",
-  description: "Explore product assumptions with synthetic customers, then decide what to validate with real ones.",
-  newProject: "New research project",
-  emptyTitle: "Start your first research project",
+  description: "Watch AI testers try your website, then fix what gets in their way.",
+  newProject: "New project",
+  emptyTitle: "Test your first website",
   emptyDescription:
-    "Describe your product and target market. Then generate synthetic customers and run research experiments.",
+    "Add your website and describe your customers. AI testers based on them try real tasks and report where they get stuck.",
   createProject: "Create project",
   stats: {
     projects: "Active projects",
     personas: "Synthetic users",
-    experiments: "Research experiments",
-    completedRuns: "Completed simulations",
+    experiments: "Usability tests",
+    completedRuns: "Completed test runs",
   },
-  recentReports: "Recent research reports",
+  recentReports: "Recent reports",
   allReports: "All reports",
-  noReports: "Reports appear here after a simulation finishes.",
+  noReports: "Reports appear here after a test run finishes.",
   recentActivity: "Recent activity",
   demo: "demo",
   activity: {

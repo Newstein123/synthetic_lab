@@ -208,6 +208,15 @@ export const USABILITY_TEMPLATE_CRITERIA = [
 
 export const isUsability = (type: string) => type === "usability_test";
 
+/**
+ * The types a new experiment may use: usability tests only, unless the interview-style types are
+ * turned on. An existing experiment keeps its own type.
+ */
+export function offeredExperimentTypes(researchTypes: boolean, current?: ExperimentType): ExperimentType[] {
+  if (researchTypes) return [...EXPERIMENT_TYPES];
+  return current && current !== "usability_test" ? ["usability_test", current] : ["usability_test"];
+}
+
 export const FINDING_TYPES = [
   "theme",
   "need",

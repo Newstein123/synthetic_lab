@@ -1,10 +1,12 @@
 import { requireApiSession } from "@/lib/auth";
 import { handler, json, readJson } from "@/lib/http";
-import { createExperiment } from "@/lib/repo/experiments";
+import { assertTypeOffered, createExperiment } from "@/lib/repo/experiments";
 import { experimentInput } from "@/lib/validation";
 
 export const POST = handler(async (req: Request) => {
   const session = await requireApiSession();
-  const experiment = await createExperiment(session, experimentInput.parse(await readJson(req)));
+  const input = experimentInput.parse(await readJson(req));
+  assertTypeOffered(input.type);
+  const experiment = await createExperiment(session, input);
   return json({ experiment }, 201);
 });

@@ -1,20 +1,20 @@
 // Research experiments: list, builder, detail page, questions/tasks and stimuli.
 const experiments = {
   // List page
-  metaTitle: "Research Experiments",
-  title: "Research Experiments",
-  description: "Design studies, choose synthetic participants and run AI simulations.",
-  newExperiment: "New experiment",
-  emptyTitle: "No experiments yet",
+  metaTitle: "Usability tests",
+  title: "Usability tests",
+  description: "Give AI testers real tasks on your website and see where they get stuck.",
+  newExperiment: "New test",
+  emptyTitle: "No tests yet",
   emptyDescription:
-    "Pick an experiment type such as problem discovery or pricing exploration, then write or generate research questions.",
+    "Write the tasks a customer would try on your website, such as finding a price or signing up, then run the test.",
 
   // New page
-  newMetaTitle: "New experiment",
-  newTitle: "New research experiment",
+  newMetaTitle: "New test",
+  newTitle: "New usability test",
   newDescription:
-    "Synthetic participants only know the project context and what you write here. They answer as their persona and say when information is missing.",
-  backToList: "Experiments",
+    "AI testers only know the project context and what you write here. Each one tries the tasks on your website as their persona.",
+  backToList: "Usability tests",
   noProjectTitle: "Create a project first",
   newProject: "New project",
 
@@ -115,6 +115,22 @@ const experiments = {
   missingSite: "Set the project's test website to run a usability test.",
   missingSession: "Record a test login under “Website under test”, or untick “Start logged in”.",
   noAi: "Simulations need Gemini. Set GEMINI_API_KEY on the server to enable them.",
+  // Builder wording for usability tests (replaces the keys above with the same names).
+  usability: {
+    designTitle: "Test setup",
+    designDescription: "What should this test tell you about your website?",
+    namePlaceholder: "e.g. Sign-up journey",
+    objectivePlaceholder: "What will you change based on this test?",
+    hypothesisPlaceholder: "Where do you expect customers to get stuck?",
+    contextLabel: "Additional context",
+    contextPlaceholder:
+      "Anything testers should know that isn't on the site, e.g. which plan they're after. Testers only know what you write here and in the project.",
+    participantsTitle: "AI testers",
+    participantsSelected: "{selected} of max {max} selected. Each one tries every task.",
+    questionCount: { one: "{count} task", other: "{count} tasks" },
+    participantCount: { one: "{count} tester", other: "{count} testers" },
+    saveAndStart: "Save and start test",
+  },
 
   // Stimuli
   imageTooLarge: "Images must be 5 MB or smaller",

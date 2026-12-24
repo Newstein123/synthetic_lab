@@ -9,7 +9,7 @@ import { signUpAndConfirm } from "./mailhog";
  */
 test("saved test login: record request, upload, and a logged-in usability test", async ({ page }) => {
   await signUpAndConfirm(page, `login-${Date.now()}@example.test`, "correct-horse-46");
-  await page.getByRole("link", { name: "New research project" }).click();
+  await page.getByRole("link", { name: "New project", exact: true }).click();
   await page.getByLabel("Project name").fill("Acme logged-in UX");
   await page.getByRole("button", { name: "Create project" }).click();
   await expect(page.getByRole("heading", { name: "Acme logged-in UX" })).toBeVisible();
@@ -76,7 +76,7 @@ test("saved test login: record request, upload, and a logged-in usability test",
   await page.getByRole("textbox", { name: "Task 1" }).fill("Open your account page.");
   await page.getByLabel("Completion condition 1").fill("The account page shows that you are signed in.");
   await page.getByLabel(/Start logged in with the saved test login/).check();
-  await page.getByRole("button", { name: "Save and start simulation" }).click();
+  await page.getByRole("button", { name: "Save and start test" }).click();
 
   await expect(page).toHaveURL(/\/runs\//);
   await expect(page.getByRole("link", { name: "View report" })).toBeVisible({ timeout: 90_000 });

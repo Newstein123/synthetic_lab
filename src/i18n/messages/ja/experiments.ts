@@ -1,18 +1,18 @@
 import type en from "../en/experiments";
 
 const experiments: typeof en = {
-  metaTitle: "リサーチ実験",
-  title: "リサーチ実験",
-  description: "調査を設計し、シンセティックな参加者を選んで AI シミュレーションを実行します。",
-  newExperiment: "新規実験",
-  emptyTitle: "まだ実験がありません",
-  emptyDescription: "課題探索や価格調査などの実験タイプを選び、リサーチの質問を作成または生成してください。",
+  metaTitle: "ユーザビリティテスト",
+  title: "ユーザビリティテスト",
+  description: "AI テスターに実際のタスクを試してもらい、どこでつまずくかを確認します。",
+  newExperiment: "新規テスト",
+  emptyTitle: "まだテストがありません",
+  emptyDescription: "料金を調べる、登録するなど、顧客がサイトで試すタスクを書いてから、テストを実行してください。",
 
-  newMetaTitle: "新規実験",
-  newTitle: "新規リサーチ実験",
+  newMetaTitle: "新規テスト",
+  newTitle: "新規ユーザビリティテスト",
   newDescription:
-    "シンセティックな参加者が知っているのは、プロジェクトの前提情報とここに書いた内容だけです。各ペルソナとして回答し、情報が足りない場合はそう伝えます。",
-  backToList: "実験",
+    "AI テスターが知っているのは、プロジェクトの前提情報とここに書いた内容だけです。各テスターはペルソナとしてサイトでタスクを試します。",
+  backToList: "ユーザビリティテスト",
   noProjectTitle: "まずプロジェクトを作成してください",
   newProject: "新規プロジェクト",
 
@@ -109,6 +109,21 @@ const experiments: typeof en = {
   missingSite: "ユーザビリティテストを実行するには、プロジェクトのテスト用ウェブサイトを設定してください。",
   missingSession: "「テスト対象のウェブサイト」でテストログインを記録するか、「ログインした状態から開始」のチェックを外してください。",
   noAi: "シミュレーションには Gemini が必要です。サーバーに GEMINI_API_KEY を設定して有効にしてください。",
+  usability: {
+    designTitle: "テストの設定",
+    designDescription: "このテストでサイトについて何を知りたいですか？",
+    namePlaceholder: "例：会員登録の流れ",
+    objectivePlaceholder: "このテストの結果をもとに何を変えますか？",
+    hypothesisPlaceholder: "顧客はどこでつまずくと思いますか？",
+    contextLabel: "補足情報",
+    contextPlaceholder:
+      "サイトに書かれていないがテスターが知っておくべきこと（例：検討しているプラン）。テスターが知っているのは、こことプロジェクトに書かれた内容だけです。",
+    participantsTitle: "AI テスター",
+    participantsSelected: "{selected} 人を選択中（最大 {max} 人）。各テスターがすべてのタスクを試します。",
+    questionCount: { one: "{count} 件のタスク", other: "{count} 件のタスク" },
+    participantCount: { one: "{count} 人のテスター", other: "{count} 人のテスター" },
+    saveAndStart: "保存してテストを開始",
+  },
 
   imageTooLarge: "画像は 5 MB 以下にしてください",
   uploadFailed: "アップロードに失敗しました（{status}）",

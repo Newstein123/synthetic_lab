@@ -2,21 +2,21 @@ import type en from "../en/overview";
 
 const overview: typeof en = {
   title: "概要",
-  description: "シンセティックな顧客でプロダクトの仮説を探り、実際の顧客で何を検証するかを決めましょう。",
-  newProject: "新規リサーチプロジェクト",
-  emptyTitle: "最初のリサーチプロジェクトを始めましょう",
+  description: "AI テスターがサイトを試す様子を見て、つまずく箇所を直しましょう。",
+  newProject: "新規プロジェクト",
+  emptyTitle: "最初のサイトをテストしましょう",
   emptyDescription:
-    "プロダクトとターゲット市場を説明してください。その後、シンセティックな顧客を生成してリサーチ実験を実行します。",
+    "サイトを登録し、顧客像を説明してください。それをもとにした AI テスターが実際のタスクを試し、つまずいた箇所を報告します。",
   createProject: "プロジェクトを作成",
   stats: {
     projects: "進行中のプロジェクト",
     personas: "シンセティックユーザー",
-    experiments: "リサーチ実験",
-    completedRuns: "完了したシミュレーション",
+    experiments: "ユーザビリティテスト",
+    completedRuns: "完了したテスト実行",
   },
-  recentReports: "最近のリサーチレポート",
+  recentReports: "最近のレポート",
   allReports: "すべてのレポート",
-  noReports: "シミュレーションが完了すると、ここにレポートが表示されます。",
+  noReports: "テスト実行が完了すると、ここにレポートが表示されます。",
   recentActivity: "最近のアクティビティ",
   demo: "デモ",
   activity: {

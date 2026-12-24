@@ -1,7 +1,9 @@
 import "server-only";
 import type { z } from "zod";
 import type { Session } from "@/lib/auth";
+import { config } from "@/lib/config";
 import { must } from "@/lib/db/util";
+import { offeredExperimentTypes, type ExperimentType } from "@/lib/domain";
 import { ConflictError, InputError } from "@/lib/errors";
 import type { Db } from "@/lib/supabase/server";
 import type { experimentInput, experimentUpdate } from "@/lib/validation";
@@ -74,12 +76,23 @@ export async function createExperiment({ db }: Session, input: z.infer<typeof ex
   return experiment;
 }
 
+/** New experiments use an offered type; an existing one may keep its own (see offeredExperimentTypes). */
+export function assertTypeOffered(type: ExperimentType, current?: ExperimentType) {
+  if (!offeredExperimentTypes(config.researchTypes, current).includes(type)) {
+    throw new InputError("Only usability tests of a live website can be created.");
+  }
+}
+
 /** Experiments are editable until they have been run; after that, duplicate to change them. */
 export async function updateExperiment({ db }: Session, id: string, input: z.infer<typeof experimentUpdate>) {
   if (await hasRuns(db, id)) {
     throw new ConflictError("This experiment has already been run. Duplicate it to make changes, so past runs stay reproducible.");
   }
   const { questions, participant_ids, success_criteria, ...fields } = input;
+  if (input.type) {
+    const current = must(await db.from("research_experiments").select("type").eq("id", id).single(), "experiment");
+    assertTypeOffered(input.type, current.type as ExperimentType);
+  }
   const experiment = must(await db.from("research_experiments").update(fields).eq("id", id).select().single(), "experiment");
   if (questions) await replaceQuestions(db, id, questions, success_criteria);
   if (participant_ids) {

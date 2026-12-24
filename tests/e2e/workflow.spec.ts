@@ -19,7 +19,7 @@ test("research workflow: sign up → project → personas → experiment → sim
   await signUpAndConfirm(page, email, "correct-horse-42", "E2E Researcher");
 
   // 2. Create a project.
-  await page.getByRole("link", { name: "New research project" }).click();
+  await page.getByRole("link", { name: "New project", exact: true }).click();
   await page.getByLabel("Project name").fill("InvoicePro E2E");
   await page.getByLabel("Product description").fill("An invoicing SaaS for freelancers and small businesses.");
   await page.getByLabel("Target market").fill("Southeast Asia");
@@ -30,7 +30,7 @@ test("research workflow: sign up → project → personas → experiment → sim
   const projectUrl = page.url();
 
   // 3. Generate three synthetic users and save them.
-  await page.getByRole("link", { name: /Synthetic users/ }).first().click();
+  await page.getByRole("link", { name: /Testers/ }).first().click();
   await page.getByRole("button", { name: "Generate with AI" }).first().click();
   await page.getByLabel("Number of personas").fill("3");
   await page.getByRole("button", { name: "Generate 3 personas" }).click();
@@ -48,7 +48,8 @@ test("research workflow: sign up → project → personas → experiment → sim
 
   // 5-7. Create an experiment with the default template, all three participants, and start it.
   await page.goto(projectUrl);
-  await page.getByRole("link", { name: "New experiment" }).click();
+  await page.getByRole("link", { name: "New test" }).click();
+  await page.getByLabel("Experiment type").selectOption("problem_discovery");
   await page.getByLabel("Experiment name").fill("Freelancer invoicing discovery");
   await page.getByLabel("Research hypothesis").fill("Freelancers would switch to a simpler mobile-first tool.");
   // Keep three template questions to make the run quick.
@@ -134,7 +135,7 @@ test("research workflow: sign up → project → personas → experiment → sim
   await page.goto("/decisions");
   await expect(page.getByText("Interview five real freelancers")).toBeVisible();
   await page.goto("/");
-  await expect(page.getByText("Completed simulations")).toBeVisible();
+  await expect(page.getByText("Completed test runs")).toBeVisible();
   await page.goto(projectUrl);
   await expect(page.getByText("Freelancer invoicing discovery").first()).toBeVisible();
 

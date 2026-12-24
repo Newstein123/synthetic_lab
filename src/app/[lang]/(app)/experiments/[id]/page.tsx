@@ -12,7 +12,7 @@ import { aiStatus } from "@/lib/ai/gemini-client";
 import { requireSession } from "@/lib/auth";
 import { orNotFound } from "@/lib/db/util";
 import { config } from "@/lib/config";
-import type { ExperimentType, ResearchLanguage } from "@/lib/domain";
+import { offeredExperimentTypes, type ExperimentType, type ResearchLanguage } from "@/lib/domain";
 import { builderProjects } from "@/lib/repo/builder-data";
 import { getExperiment } from "@/lib/repo/experiments";
 import { listRuns } from "@/lib/repo/runs";
@@ -61,6 +61,7 @@ export default async function ExperimentPage({ params }: PageProps<"/[lang]/expe
         />
         <ExperimentBuilder
           projects={[builderProject]}
+          types={offeredExperimentTypes(config.researchTypes, type)}
           aiEnabled={ai.configured}
           limits={{ maxQuestions: config.limits.maxQuestions, maxParticipants: config.limits.maxParticipants }}
           stimuli={stimuli.map((st) => ({ id: st.id, caption: st.caption, url: st.url }))}
