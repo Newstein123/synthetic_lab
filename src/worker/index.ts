@@ -12,6 +12,7 @@
  */
 import { createServer } from "node:http";
 import { hostname } from "node:os";
+import { checkLogin } from "@/lib/browser/login-check";
 import { recordLogin } from "@/lib/browser/login-recorder";
 import { executeBrowserRun } from "@/lib/browser/runner";
 import { getBrowser } from "@/lib/browser/session";
@@ -60,6 +61,13 @@ async function claimRecording() {
   return data?.[0] ?? null;
 }
 
+// "Check login" requests: quick (two page loads), so they go before queued runs.
+async function claimCheck() {
+  const { data, error } = await adminClient().rpc("claim_login_check", { worker_id: WORKER_ID });
+  if (error) throw new Error(`login check claim failed: ${error.message}`);
+  return data?.[0] ?? null;
+}
+
 async function loop() {
   console.log(`[worker] ${WORKER_ID} started; polling every ${POLL_MS}ms; login recording ${RECORD_LOGINS ? "on" : "off"}`);
   while (!stopping) {
@@ -70,6 +78,15 @@ async function loop() {
         console.log(`[worker] opening login browser for project ${recording.project_id}`);
         // WORKER_RECORDING_HEADLESS=false also shows the window on the worker's own screen (local debugging).
         await recordLogin(recording, { headless: process.env.WORKER_RECORDING_HEADLESS !== "false" }).finally(() => {
+          busy = false;
+        });
+        continue;
+      }
+      const check = await claimCheck();
+      if (check) {
+        busy = true;
+        console.log(`[worker] checking the saved login for project ${check.project_id}`);
+        await checkLogin(check).finally(() => {
           busy = false;
         });
         continue;

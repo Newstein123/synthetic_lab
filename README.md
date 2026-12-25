@@ -97,13 +97,17 @@ output. *Settings → Remove demo data* deletes it.
    Chromium session. The run page shows a live screenshot per participant and asks you to **Approve / Deny**
    risky clicks (delete, pay, cancel…). Every attempt records its steps and screenshots, and findings link to
    them.
-9. **Logged-in pages (including Google/GitHub login)**: in the website card, *Record test login* starts a hidden
+9. **Logged-in pages**: in the website card, *Record test login* starts a hidden
    browser on the worker and shows it in the app, where you click and type. Sign in with a **dedicated test account**,
    then click *Save session*. Typed text is encrypted in transit through the database and deleted once applied. Alternatively, upload a Playwright session file
    (`npx playwright codegen --save-storage=auth.json <site>`). Only the site's own cookies are kept, encrypted
    with `SYNTHETICLAB_SESSION_KEY`, for at most 7 days. Tick *Start logged in* on a usability test. Each participant
-   gets its own copy of the session, and all act as the same test account. Google or GitHub may still refuse
-   sign-in in an automated window; if so, use the session-file route with your normal browser profile.
+   gets its own copy of the session, and all act as the same test account.
+   Every saved login is then **checked**: the worker opens the start page with and without it, compares them, and
+   shows *Looks signed in*, *Looks signed out* or *Couldn't tell* with a screenshot (no AI calls; *Check again*
+   re-runs it). Email-and-password test accounts without two-step verification work best. Not yet verified: social
+   login (Google, Apple, Facebook, GitHub), which may refuse an automated browser or open a popup the login
+   browser closes, and logins tied to one device or IP address.
 10. **Sites behind bot protection**: the website card shows a secret `X-SyntheticLab-Access` header (sent only to
     the project's own domains), a ready-made Cloudflare rule, and the worker's fixed IP addresses
     (`SYNTHETICLAB_EGRESS_IPS`). Attempts stopped by a bot check are marked *Blocked by site* and left out of the

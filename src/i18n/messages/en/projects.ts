@@ -177,6 +177,8 @@ const projects = {
       after:
         ", never a real customer's. Only the session cookies for this website are kept, encrypted. Passwords are never seen.",
     },
+    loginAdvice:
+      "Works best with a test account that signs in with email and password and has no two-step verification. Google, Apple or Facebook sign-in, and logins tied to one device, may not carry over to the tester. Every saved login is checked automatically.",
     record: "Record test login",
     upload: "Upload session file",
     fileLabel: "Session file",
@@ -189,6 +191,35 @@ const projects = {
     saved: "Test login saved",
     deleteConfirm: "Delete the saved test login? Logged-in tests can't run until a new one is saved.",
     deleted: "Saved test login deleted",
+    check: {
+      run: "Check login",
+      again: "Check again",
+      checking: "Checking: opening your website with the saved login…",
+      checkedAt: "Checked {date}",
+      status: {
+        signed_in: "Looks signed in",
+        signed_out: "Looks signed out",
+        unclear: "Couldn't tell",
+        failed: "Check failed",
+      },
+      reasons: {
+        sign_in_page: "The site still shows a sign-in page with the saved login, so testers would start signed out. Record the login again.",
+        sign_out_link: "A sign-out link appears with the saved login and not without it.",
+        asks_without: "Without the saved login the site asks to sign in; with it, it doesn't.",
+        sign_in_link_gone: "The sign-in link disappears with the saved login.",
+        different_page: "The site shows a different page with the saved login than without it.",
+        still_offers_sign_in: "The page still offers to sign in and looks the same as without the saved login. Record the login again.",
+        same_page:
+          "The page looks the same with and without the saved login. Check the screenshot, or set the website address to a page only signed-in users can see.",
+        bot_wall: "The site showed a bot check instead of the page, so the login couldn't be checked. See “Let the tester through bot protection”.",
+        no_site: "The project has no authorized test website.",
+        error: "The check could not open the website.",
+        no_worker: "No browser worker picked up the check. Try again in a minute.",
+      },
+      hint: "A quick check without AI, comparing the page with and without the saved login. Look at the screenshot to be sure.",
+      screenshot: "Show what a tester sees",
+      screenshotAlt: "Your website as a tester sees it with the saved login",
+    },
   },
 };
 export default projects;

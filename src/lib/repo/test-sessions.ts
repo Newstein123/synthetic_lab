@@ -12,10 +12,23 @@ import type { liveInput } from "@/lib/validation";
 import { getProject } from "./projects";
 
 // Columns users may read (the encrypted state is never selected through the user client).
-const PUBLIC_COLUMNS = "id, project_id, status, source, cookie_count, domains, expires_at, recorded_at, error, updated_at";
+const PUBLIC_COLUMNS =
+  "id, project_id, status, source, cookie_count, domains, expires_at, recorded_at, error, updated_at, check_status, check_requested_at, checked_at, check_url, check_note, check_frame";
 
 // The recorder heartbeats every second while its window is open (bumping updated_at).
 const WINDOW_STALE_MS = 30_000;
+// A login check takes two page loads; one still pending after this had no worker to run it.
+const CHECK_STALE_MS = 3 * 60_000;
+
+/** Fields that queue a fresh "Check login" and clear the previous result. */
+const CHECK_REQUESTED = () => ({
+  check_status: "requested",
+  check_requested_at: new Date().toISOString(),
+  checked_at: null,
+  check_url: null,
+  check_note: null,
+  check_frame: null,
+});
 
 export async function getTestSession(db: Db, projectId: string) {
   const row = maybe(await db.from("test_sessions").select(PUBLIC_COLUMNS).eq("project_id", projectId).maybeSingle(), "test session");
@@ -23,6 +36,9 @@ export async function getTestSession(db: Db, projectId: string) {
   // A window whose worker stopped (restart, crash) can never be saved; show it as closed instead of waiting forever.
   if ((row.status === "recording" || row.status === "save_requested") && Date.now() - new Date(row.updated_at).getTime() > WINDOW_STALE_MS) {
     return { ...row, status: "failed", error: "The login window was closed because the browser worker stopped. Record the login again.", expired: false };
+  }
+  if ((row.check_status === "requested" || row.check_status === "running") && Date.now() - new Date(row.check_requested_at ?? 0).getTime() > CHECK_STALE_MS) {
+    return { ...row, check_status: "failed", check_note: "no_worker", expired: row.status === "active" && !isUsable(row) };
   }
   return { ...row, expired: row.status === "active" && !isUsable(row) };
 }
@@ -69,6 +85,17 @@ export async function cancelRecording({ db }: Session, projectId: string) {
     .in("status", ["recording_requested", "recording", "save_requested"]);
 }
 
+/** Asks a browser worker to open the test website with the saved login and report what it sees. */
+export async function requestLoginCheck({ db, userId }: Session, projectId: string) {
+  const current = await getTestSession(db, projectId);
+  if (!current || current.status !== "active" || current.expired) throw new ConflictError("There is no active saved test login to check.");
+  if (current.check_status === "requested" || current.check_status === "running") return current;
+  // Users can't write the check columns; ownership was confirmed by the read above.
+  const { error } = await adminClient().from("test_sessions").update(CHECK_REQUESTED()).eq("id", current.id).eq("owner_id", userId);
+  if (error) throw new Error(error.message);
+  return getTestSession(db, projectId);
+}
+
 export async function revokeTestSession({ db }: Session, projectId: string) {
   await db.from("test_sessions").delete().eq("project_id", projectId);
 }
@@ -97,6 +124,8 @@ export async function uploadTestSession({ db, userId }: Session, projectId: stri
     expires_at: filtered.expiresAt?.toISOString() ?? null,
     recorded_at: new Date().toISOString(),
     error: null,
+    // Every new login is checked right away.
+    ...CHECK_REQUESTED(),
   };
   const { error } = await adminClient().from("test_sessions").upsert(row, { onConflict: "project_id" });
   if (error) throw new Error(error.message);

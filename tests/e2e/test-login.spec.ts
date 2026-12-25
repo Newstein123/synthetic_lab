@@ -44,6 +44,13 @@ test("saved test login: record request, upload, and a logged-in usability test",
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/live-login.png` });
   await live.getByRole("button", { name: "I'm signed in: save session" }).click();
   await expect(page.getByText(/Active · 1 cookie for localhost/)).toBeVisible({ timeout: 15_000 });
+  // The saved login is checked automatically. The fixture's home page is the same signed in or
+  // out, so the honest answer is "Couldn't tell", with the screenshot to look at.
+  await expect(page.getByText("Couldn't tell")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/looks the same with and without the saved login/)).toBeVisible();
+  await page.getByText("Show what a tester sees").click();
+  await expect(page.getByRole("img", { name: "Your website as a tester sees it with the saved login" })).toBeVisible();
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/login-check.png`, fullPage: true });
   page.once("dialog", (d) => d.accept());
   await page.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(page.getByText("Saved test login deleted")).toBeVisible();

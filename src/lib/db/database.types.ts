@@ -393,14 +393,14 @@ isOneToOne: false
                   ]
                 },"test_sessions": {
                   Row: {
-                    "claimed_by": string | null,"cookie_count": number,"created_at": string,"domains": (string)[],"encrypted_state": string | null,"error": string | null,"expires_at": string | null,"frame_seq": number,"heartbeat_at": string | null,"id": string,"live_frame": string | null,"live_url": string | null,"owner_id": string,"project_id": string,"recorded_at": string | null,"source": string,"status": string,"updated_at": string
+                    "check_frame": string | null,"check_note": string | null,"check_requested_at": string | null,"check_status": string | null,"check_url": string | null,"checked_at": string | null,"claimed_by": string | null,"cookie_count": number,"created_at": string,"domains": (string)[],"encrypted_state": string | null,"error": string | null,"expires_at": string | null,"frame_seq": number,"heartbeat_at": string | null,"id": string,"live_frame": string | null,"live_url": string | null,"owner_id": string,"project_id": string,"recorded_at": string | null,"source": string,"status": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "claimed_by"?: string | null,"cookie_count"?: number,"created_at"?: string,"domains"?: (string)[],"encrypted_state"?: string | null,"error"?: string | null,"expires_at"?: string | null,"frame_seq"?: number,"heartbeat_at"?: string | null,"id"?: string,"live_frame"?: string | null,"live_url"?: string | null,"owner_id"?: string,"project_id": string,"recorded_at"?: string | null,"source": string,"status"?: string,"updated_at"?: string
+                    "check_frame"?: string | null,"check_note"?: string | null,"check_requested_at"?: string | null,"check_status"?: string | null,"check_url"?: string | null,"checked_at"?: string | null,"claimed_by"?: string | null,"cookie_count"?: number,"created_at"?: string,"domains"?: (string)[],"encrypted_state"?: string | null,"error"?: string | null,"expires_at"?: string | null,"frame_seq"?: number,"heartbeat_at"?: string | null,"id"?: string,"live_frame"?: string | null,"live_url"?: string | null,"owner_id"?: string,"project_id": string,"recorded_at"?: string | null,"source": string,"status"?: string,"updated_at"?: string
                   }
                   Update: {
-                    "claimed_by"?: string | null,"cookie_count"?: number,"created_at"?: string,"domains"?: (string)[],"encrypted_state"?: string | null,"error"?: string | null,"expires_at"?: string | null,"frame_seq"?: number,"heartbeat_at"?: string | null,"id"?: string,"live_frame"?: string | null,"live_url"?: string | null,"owner_id"?: string,"project_id"?: string,"recorded_at"?: string | null,"source"?: string,"status"?: string,"updated_at"?: string
+                    "check_frame"?: string | null,"check_note"?: string | null,"check_requested_at"?: string | null,"check_status"?: string | null,"check_url"?: string | null,"checked_at"?: string | null,"claimed_by"?: string | null,"cookie_count"?: number,"created_at"?: string,"domains"?: (string)[],"encrypted_state"?: string | null,"error"?: string | null,"expires_at"?: string | null,"frame_seq"?: number,"heartbeat_at"?: string | null,"id"?: string,"live_frame"?: string | null,"live_url"?: string | null,"owner_id"?: string,"project_id"?: string,"recorded_at"?: string | null,"source"?: string,"status"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -484,9 +484,48 @@ isOneToOne: false
         isOneToOne: false
         isSetofReturn: true
       } },
+"claim_login_check":
+{ Args: { "worker_id": string }; Returns: {
+              "check_frame": string | null,
+"check_note": string | null,
+"check_requested_at": string | null,
+"check_status": string | null,
+"check_url": string | null,
+"checked_at": string | null,
+"claimed_by": string | null,
+"cookie_count": number,
+"created_at": string,
+"domains": (string)[],
+"encrypted_state": string | null,
+"error": string | null,
+"expires_at": string | null,
+"frame_seq": number,
+"heartbeat_at": string | null,
+"id": string,
+"live_frame": string | null,
+"live_url": string | null,
+"owner_id": string,
+"project_id": string,
+"recorded_at": string | null,
+"source": string,
+"status": string,
+"updated_at": string
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "test_sessions"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
 "claim_login_recording":
 { Args: { "worker_id": string }; Returns: {
-              "claimed_by": string | null,
+              "check_frame": string | null,
+"check_note": string | null,
+"check_requested_at": string | null,
+"check_status": string | null,
+"check_url": string | null,
+"checked_at": string | null,
+"claimed_by": string | null,
 "cookie_count": number,
 "created_at": string,
 "domains": (string)[],

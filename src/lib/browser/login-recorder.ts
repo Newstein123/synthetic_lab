@@ -127,6 +127,13 @@ async function record(row: Tables<"test_sessions">, opts: { headless?: boolean }
           expires_at: filtered.expiresAt?.toISOString() ?? null,
           recorded_at: new Date().toISOString(),
           error: null,
+          // Checked right away, like an uploaded login (see login-check).
+          check_status: "requested",
+          check_requested_at: new Date().toISOString(),
+          checked_at: null,
+          check_url: null,
+          check_note: null,
+          check_frame: null,
         })
         .eq("id", row.id);
       return;
