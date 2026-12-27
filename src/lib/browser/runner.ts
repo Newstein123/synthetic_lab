@@ -78,7 +78,7 @@ async function browserRun(run: RunRow, workerId: string) {
     let saved: StorageState | undefined;
     if (cfg.target.use_session) {
       try {
-        saved = await loadTestSession(run.project_id, owner);
+        saved = await loadTestSession(cfg.target.session_id ? { loginId: cfg.target.session_id } : { projectId: run.project_id }, owner);
       } catch (err) {
         const reason = err instanceof Error ? err.message : "The saved test login could not be loaded.";
         await a.from("simulation_responses").update({ status: "failed", task_outcome: "failed", error: reason }).eq("run_id", run.id).in("status", ["pending", "running"]);

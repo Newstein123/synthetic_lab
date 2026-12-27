@@ -26,7 +26,12 @@ const promptVersion = (p: { id: string; version: string }) => `${p.id}@${p.versi
  * and creates the run with one pending item per participant × question.
  * Execution happens in the background worker.
  */
-export async function createRun({ db }: Session, experimentId: string): Promise<RunRow> {
+export async function createRun(
+  { db }: Session,
+  experimentId: string,
+  /** As a step of a flow run; later steps wait until the step before them finishes (see flows). */
+  flow?: { runId: string; position: number },
+): Promise<RunRow> {
   const { provider, model } = activeModel();
   const { experiment, questions, participantIds } = await getExperiment(db, experimentId);
   const project = experiment.projects!;
@@ -47,8 +52,10 @@ export async function createRun({ db }: Session, experimentId: string): Promise<
     const missing = questions.find((q) => !q.success_criteria?.trim());
     if (missing) throw new InputError(`Task ${missing.position + 1} needs a completion condition.`);
     if (experiment.use_test_session) {
-      if (!isUsable(await getTestSession(db, project.id))) {
-        throw new InputError("This test starts logged in, but the saved test login is missing or expired. Record it on the project page.");
+      const login = experiment.test_session_id ? await getTestSession(db, project.id, experiment.test_session_id) : null;
+      if (!login) throw new InputError("This test starts logged in, but no saved test login is chosen. Pick one in the test's settings.");
+      if (!isUsable(login)) {
+        throw new InputError(`This test starts logged in, but the saved test login "${login.label}" is not ready or has expired. Record it again on the project page.`);
       }
     } else {
       // Logged-in tests may legitimately redirect anonymous visitors to a login page.
@@ -62,7 +69,8 @@ export async function createRun({ db }: Session, experimentId: string): Promise<
     .from("simulation_runs")
     .select("id", { count: "exact", head: true })
     .in("status", ACTIVE_RUN_STATUSES);
-  if ((active ?? 0) >= config.limits.maxConcurrentRuns) {
+  // A flow's waiting steps don't count: only one step of a flow is active at a time.
+  if (!flow?.position && (active ?? 0) >= config.limits.maxConcurrentRuns) {
     throw new LimitError(`You already have ${active} simulations running. Wait for one to finish before starting another.`);
   }
 
@@ -101,6 +109,7 @@ export async function createRun({ db }: Session, experimentId: string): Promise<
           allowed_domains: project.test_allowed_domains,
           max_steps_per_task: experiment.max_steps_per_task,
           use_session: experiment.use_test_session,
+          session_id: experiment.use_test_session ? (experiment.test_session_id ?? undefined) : undefined,
           auto_approve: project.test_auto_approve,
         }
       : undefined,
@@ -141,6 +150,7 @@ export async function createRun({ db }: Session, experimentId: string): Promise<
       },
       experiment_config: cfg as never,
       progress_total: personas.length * questions.length,
+      ...(flow && { flow_run_id: flow.runId, flow_position: flow.position, status: flow.position > 0 ? "waiting" : "queued" }),
     })
     .select()
     .single();
@@ -176,6 +186,27 @@ export async function listRuns(db: Db, opts: { projectId?: string; experimentId?
   if (opts.projectId) q = q.eq("project_id", opts.projectId);
   if (opts.experimentId) q = q.eq("experiment_id", opts.experimentId);
   return must(await q, "runs");
+}
+
+export const RUNS_PAGE_SIZE = 20;
+
+/** One page (1-based) of runs, newest first, with the total count for pagination. */
+export async function listRunsPage(db: Db, opts: { projectId?: string; page: number }) {
+  const from = (opts.page - 1) * RUNS_PAGE_SIZE;
+  let q = db
+    .from("simulation_runs")
+    .select("*, research_experiments(name, type), projects(name)", { count: "exact" })
+    .order("created_at", { ascending: false })
+    .range(from, from + RUNS_PAGE_SIZE - 1);
+  if (opts.projectId) q = q.eq("project_id", opts.projectId);
+  const result = await q;
+  // A page past the end (e.g. an old link) is a range error: report the total so the caller can go to the last page.
+  if (result.error?.code === "PGRST103") {
+    let count = db.from("simulation_runs").select("id", { count: "exact", head: true });
+    if (opts.projectId) count = count.eq("project_id", opts.projectId);
+    return { runs: [], total: (await count).count ?? 0 };
+  }
+  return { runs: must(result, "runs"), total: result.count ?? 0 };
 }
 
 export async function getRun(db: Db, id: string) {

@@ -15,7 +15,7 @@ import { fmt } from "@/i18n/format";
 import { api, toastError } from "@/lib/api-client";
 import { formatDate } from "@/lib/format";
 import { TestAccessPanel } from "./test-access-panel";
-import { TestSessionPanel, type TestSessionInfo } from "./test-session-panel";
+import { TestLoginsPanel, type TestSessionInfo } from "./test-logins-panel";
 
 export interface TestTarget {
   test_url: string | null;
@@ -30,12 +30,12 @@ export interface TestTarget {
 export function TestTargetCard({
   projectId,
   target,
-  session,
+  logins,
   egressIps,
 }: {
   projectId: string;
   target: TestTarget;
-  session: TestSessionInfo | null;
+  logins: TestSessionInfo[];
   egressIps: string[];
 }) {
   const t = useMessages().projects.testTarget;
@@ -62,28 +62,34 @@ export function TestTargetCard({
           <Globe className="size-4 text-muted-foreground" /> {t.title}
         </CardTitle>
       </CardHeader>
-      <CardContent className="space-y-3 text-sm">
+      <CardContent className="space-y-4 text-sm">
         {configured ? (
           <>
-            <p className="font-medium break-all">{target.test_url}</p>
-            <p className="text-xs text-muted-foreground">{fmt(t.allowedDomains, { domains: target.test_allowed_domains.join(", ") })}</p>
-            <p className="flex items-start gap-1.5 text-xs text-emerald-700">
-              <ShieldCheck className="mt-0.5 size-3.5 shrink-0" />
-              {fmt(t.authorized, { date: formatDate(target.test_authorized_at, locale) })} {target.test_authorization_note}
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <Link href={`/experiments/new?project=${projectId}&type=usability_test`} className={buttonVariants({ size: "sm" })}>
-                {t.newUsabilityTest}
-              </Link>
-              <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
-                {t.change}
-              </Button>
-              <Button size="sm" variant="ghost" onClick={clear}>
-                {t.remove}
-              </Button>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0 space-y-1">
+                <p className="font-medium break-all">{target.test_url}</p>
+                <p className="text-xs text-muted-foreground">{fmt(t.allowedDomains, { domains: target.test_allowed_domains.join(", ") })}</p>
+                <p className="flex items-start gap-1.5 text-xs text-emerald-700">
+                  <ShieldCheck className="mt-0.5 size-3.5 shrink-0" />
+                  {fmt(t.authorized, { date: formatDate(target.test_authorized_at, locale) })} {target.test_authorization_note}
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Link href={`/experiments/new?project=${projectId}&type=usability_test`} className={buttonVariants({ size: "sm" })}>
+                  {t.newUsabilityTest}
+                </Link>
+                <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
+                  {t.change}
+                </Button>
+                <Button size="sm" variant="ghost" onClick={clear}>
+                  {t.remove}
+                </Button>
+              </div>
             </div>
             <TestAccessPanel projectId={projectId} accessToken={target.test_access_token} autoApprove={target.test_auto_approve} egressIps={egressIps} />
-            <TestSessionPanel projectId={projectId} initial={session} />
+            <div className="border-t pt-4">
+              <TestLoginsPanel projectId={projectId} initial={logins} />
+            </div>
           </>
         ) : (
           <>

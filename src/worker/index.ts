@@ -17,6 +17,7 @@ import { recordLogin } from "@/lib/browser/login-recorder";
 import { executeBrowserRun } from "@/lib/browser/runner";
 import { getBrowser } from "@/lib/browser/session";
 import { config } from "@/lib/config";
+import { advanceActiveFlowRuns, advanceFlowRun } from "@/lib/research/flow-runner";
 import { adminClient } from "@/lib/supabase/admin";
 
 // Configuration is read lazily, so loading the env file here (after imports) is fine.
@@ -68,6 +69,11 @@ async function claimCheck() {
   return data?.[0] ?? null;
 }
 
+// Flows move to their next step when a step's run finishes (below); this sweep catches the rest,
+// e.g. a step cancelled from the app or a flow whose previous worker stopped mid-way.
+const FLOW_SWEEP_MS = 5000;
+let lastFlowSweep = 0;
+
 async function loop() {
   console.log(`[worker] ${WORKER_ID} started; polling every ${POLL_MS}ms; login recording ${RECORD_LOGINS ? "on" : "off"}`);
   while (!stopping) {
@@ -91,6 +97,10 @@ async function loop() {
         });
         continue;
       }
+      if (Date.now() - lastFlowSweep > FLOW_SWEEP_MS) {
+        lastFlowSweep = Date.now();
+        await advanceActiveFlowRuns();
+      }
       const run = await claim();
       if (!run) {
         await new Promise((r) => setTimeout(r, POLL_MS));
@@ -111,6 +121,7 @@ async function loop() {
       } finally {
         busy = false;
       }
+      if (run.flow_run_id) await advanceFlowRun(run.flow_run_id);
     } catch (err) {
       console.error("[worker]", err instanceof Error ? err.message : err);
       await new Promise((r) => setTimeout(r, POLL_MS * 2));

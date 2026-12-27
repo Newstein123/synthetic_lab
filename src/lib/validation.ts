@@ -83,11 +83,21 @@ export const experimentInput = z.object({
   /** Usability tests: one completion condition per task, aligned with `questions`. */
   success_criteria: z.array(text(500)).max(12).default([]),
   max_steps_per_task: z.number().int().min(3).max(25).default(12),
-  /** Usability tests: start every participant logged in with the project's saved test login. */
+  /** Usability tests: start every participant logged in with one of the project's saved test logins. */
   use_test_session: z.boolean().default(false),
+  test_session_id: uuid.nullable().default(null),
   participant_ids: z.array(uuid).max(8).default([]),
 });
 export const experimentUpdate = experimentInput.omit({ project_id: true }).partial();
+
+/** A flow: usability tests of one project run in order, each with its own login. */
+export const flowInput = z.object({
+  project_id: uuid,
+  name: text(160).min(1, "Give the flow a name"),
+  stop_on_failure: z.boolean().default(true),
+  experiment_ids: z.array(uuid).min(1, "Add at least one usability test").max(10, "A flow can have at most 10 steps"),
+});
+export const flowUpdate = flowInput.omit({ project_id: true }).partial();
 
 export const questionSuggestInput = z.object({
   project_id: uuid,

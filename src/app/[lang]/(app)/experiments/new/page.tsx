@@ -63,6 +63,7 @@ export default async function NewExperimentPage({ searchParams }: PageProps<"/[l
             success_criteria: template.successCriteria,
             max_steps_per_task: 12,
             use_test_session: false,
+            test_session_id: null,
             participant_ids: project.personas.slice(0, config.limits.maxParticipants).map((p) => p.id),
           }}
         />

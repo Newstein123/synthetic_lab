@@ -2,12 +2,12 @@ import { expect, test } from "@playwright/test";
 import { signUpAndConfirm } from "./mailhog";
 
 /*
- * Saved test login: the worker's hidden browser is shown in the app and signed in from
- * there, a session file can be uploaded (only the site's cookies are kept), and a usability
- * test that starts logged in reaches a page that requires login. The fixture's login
- * button stands in for a social login provider.
+ * Saved test logins: the worker's hidden browser is shown in the app and signed in from
+ * there, session files can be uploaded (only the site's cookies are kept), a project keeps
+ * several named logins, and a usability test starts with the login it picks. The fixture's
+ * login button stands in for a social login provider.
  */
-test("saved test login: record request, upload, and a logged-in usability test", async ({ page }) => {
+test("saved test logins: record, upload several, and a test that picks one", async ({ page }) => {
   await signUpAndConfirm(page, `login-${Date.now()}@example.test`, "correct-horse-46");
   await page.getByRole("link", { name: "New project", exact: true }).click();
   await page.getByLabel("Project name").fill("Acme logged-in UX");
@@ -21,7 +21,9 @@ test("saved test login: record request, upload, and a logged-in usability test",
   await page.getByRole("button", { name: "Save website" }).click();
   await expect(page.getByText("Authorization confirmed")).toBeVisible();
 
-  // Recording: the worker's hidden browser is shown here and driven from the page.
+  // Recording a named login: the worker's hidden browser is shown here and driven from the page.
+  await expect(page.getByLabel("Login name")).toHaveValue("Test account");
+  await page.getByLabel("Login name").fill("Recruiter");
   await page.getByRole("button", { name: "Record test login" }).click();
   const live = page.getByRole("dialog", { name: "Sign in to your test site" });
   await expect(live.getByRole("img", { name: "Live view of your test site" })).toBeVisible({ timeout: 30_000 });
@@ -44,6 +46,7 @@ test("saved test login: record request, upload, and a logged-in usability test",
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/live-login.png` });
   await live.getByRole("button", { name: "I'm signed in: save session" }).click();
   await expect(page.getByText(/Active · 1 cookie for localhost/)).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId("test-login").getByText("Recruiter", { exact: true })).toBeVisible();
   // The saved login is checked automatically. The fixture's home page is the same signed in or
   // out, so the honest answer is "Couldn't tell", with the screenshot to look at.
   await expect(page.getByText("Couldn't tell")).toBeVisible({ timeout: 30_000 });
@@ -55,16 +58,31 @@ test("saved test login: record request, upload, and a logged-in usability test",
   await page.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(page.getByText("Saved test login deleted")).toBeVisible();
 
-  // Upload: identity-provider cookies are dropped, the site's cookie is kept.
-  const state = {
-    cookies: [
-      { name: "acme_session", value: "test-account", domain: "localhost", path: "/", expires: -1, httpOnly: false, secure: false, sameSite: "Lax" },
-      { name: "SID", value: "google", domain: ".google.com", path: "/", expires: -1, httpOnly: true, secure: true, sameSite: "None" },
-    ],
-    origins: [],
+  // Uploads: identity-provider cookies are dropped, the site's cookie is kept. "Admin" holds a
+  // cookie the site doesn't accept, so only a test that picks "Candidate" starts signed in.
+  const file = (value: string) => {
+    const state = {
+      cookies: [
+        { name: value ? "acme_session" : "unrelated", value: value || "x", domain: "localhost", path: "/", expires: -1, httpOnly: false, secure: false, sameSite: "Lax" },
+        { name: "SID", value: "google", domain: ".google.com", path: "/", expires: -1, httpOnly: true, secure: true, sameSite: "None" },
+      ],
+      origins: [],
+    };
+    return { name: "auth.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(state)) };
   };
-  await page.getByLabel("Session file").setInputFiles({ name: "auth.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(state)) });
-  await expect(page.getByText(/Active · 1 cookie for localhost/)).toBeVisible();
+  await page.getByLabel("Login name").fill("Admin");
+  await page.getByLabel("Session file").setInputFiles(file(""));
+  await expect(page.getByTestId("test-login")).toHaveCount(1);
+  await page.getByRole("button", { name: "Add another login" }).click();
+  // Names are unique per project, ignoring case.
+  await page.getByLabel("Login name").fill("admin");
+  await page.getByLabel("Session file").setInputFiles(file("test-account"));
+  await expect(page.getByText('There is already a login called "admin".')).toBeVisible();
+  await page.getByLabel("Login name").fill("Candidate");
+  await page.getByLabel("Session file").setInputFiles(file("test-account"));
+  await expect(page.getByTestId("test-login")).toHaveCount(2);
+  await expect(page.getByTestId("test-login").filter({ hasText: "Candidate" }).getByText(/Active · 1 cookie for localhost/)).toBeVisible();
+  if (process.env.SHOTS) await page.getByText("Saved test logins").locator("..").screenshot({ path: `${process.env.SHOTS}/test-logins.png` });
 
   // One participant, one task behind the login.
   await page.goto(`/synthetic-users?project=${projectUrl.split("/").pop()}`);
@@ -82,7 +100,11 @@ test("saved test login: record request, upload, and a logged-in usability test",
   await page.getByRole("button", { name: /^Delete task/ }).last().click();
   await page.getByRole("textbox", { name: "Task 1" }).fill("Open your account page.");
   await page.getByLabel("Completion condition 1").fill("The account page shows that you are signed in.");
-  await page.getByLabel(/Start logged in with the saved test login/).check();
+  await page.getByLabel(/Start logged in with a saved test login/).check();
+  // The first ready login is preselected; this test picks the other one.
+  await expect(page.getByLabel("Login to use")).toHaveValue(/.+/);
+  await page.getByLabel("Login to use").selectOption({ label: "Candidate" });
+  if (process.env.SHOTS) await page.getByLabel("Login to use").locator("../..").screenshot({ path: `${process.env.SHOTS}/login-picker.png` });
   await page.getByRole("button", { name: "Save and start test" }).click();
 
   await expect(page).toHaveURL(/\/runs\//);

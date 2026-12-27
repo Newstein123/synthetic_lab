@@ -95,7 +95,9 @@ const experiments = {
   stepLimit: "Step limit per task",
   websiteTitle: "Website under test",
   websiteDescription: "Participants start here, in an isolated browser limited to the authorized domains.",
-  startLoggedIn: "Start logged in with the saved test login",
+  startLoggedIn: "Start logged in with a saved test login",
+  loginToUse: "Login to use",
+  loginNotReady: "{label} (not saved or expired)",
   sessionShared:
     "Each participant gets its own copy of the session. They all act as the same test account, so tasks can change that account's data.",
   noSession: "No saved test login yet. Record one below.",
@@ -113,7 +115,7 @@ const experiments = {
   saveAndStart: "Save and start simulation",
   missingCriteria: "Every task needs a completion condition.",
   missingSite: "Set the project's test website to run a usability test.",
-  missingSession: "Record a test login under “Website under test”, or untick “Start logged in”.",
+  missingSession: "Choose a saved test login that is ready, record one under “Website under test”, or untick “Start logged in”.",
   noAi: "Simulations need Gemini. Set GEMINI_API_KEY on the server to enable them.",
   // Builder wording for usability tests (replaces the keys above with the same names).
   usability: {

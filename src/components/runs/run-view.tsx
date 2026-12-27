@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, Ban, FileText, GitCompare, Loader2, RefreshCw } from "lucide-react";
+import { AlertTriangle, Ban, FileText, GitCompare, Loader2, RefreshCw, Workflow } from "lucide-react";
 import { toast } from "sonner";
 import { RunStatusBadge } from "@/components/badges";
 import { DecisionDialog, type DecisionDraft } from "@/components/decision-dialog";
@@ -24,7 +24,7 @@ import { ResponseCard } from "./response-card";
 import { AttemptCard, LivePanel } from "./usability";
 import { StimulusGallery, type GalleryItem } from "@/components/stimuli/stimulus-gallery";
 
-const ACTIVE = new Set(["queued", "running", "analyzing"]);
+const ACTIVE = new Set(["waiting", "queued", "running", "analyzing"]);
 
 export interface ComparisonData {
   previous: { id: string; run_number: number };
@@ -157,6 +157,11 @@ export function RunView({
         back={{ href: `/experiments/${run.experiment_id}`, label: t.backToExperiment }}
         actions={
           <>
+            {run.flow_run_id && (
+              <Link href={`/flow-runs/${run.flow_run_id}`} className={buttonVariants({ variant: "outline" })}>
+                <Workflow /> {fmt(t.partOfFlow, { n: (run.flow_position ?? 0) + 1 })}
+              </Link>
+            )}
             {report && (
               <Link href={`/reports/${report.id}`} className={buttonVariants()}>
                 <FileText /> {t.viewReport}
@@ -195,7 +200,9 @@ export function RunView({
               <Loader2 className="size-4 animate-spin text-primary" />
               {run.status === "analyzing"
                 ? t.progress.analyzing
-                : run.status === "queued"
+                : run.status === "waiting"
+                  ? t.progress.waitingFlow
+                  : run.status === "queued"
                   ? browser
                     ? t.progress.waitingWorker
                     : t.progress.queued

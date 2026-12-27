@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Copy, KeyRound, RefreshCw } from "lucide-react";
+import { Check, ChevronDown, Copy, KeyRound, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n/client";
@@ -69,36 +69,40 @@ export function TestAccessPanel({
   }
 
   return (
-    <div className="space-y-4 rounded-lg border p-3">
-      <div className="space-y-2">
-        <p className="flex items-center gap-1.5 font-medium">
+    <div className="grid items-start gap-3 lg:grid-cols-2">
+      {/* Only needed for sites behind bot protection, so it starts folded. */}
+      <details className="group rounded-lg border">
+        <summary className="flex cursor-pointer list-none items-center gap-1.5 p-3 font-medium [&::-webkit-details-marker]:hidden">
           <KeyRound className="size-3.5 text-muted-foreground" /> {t.title}
-        </p>
-        <p className="text-xs text-muted-foreground">{t.intro}</p>
-        {accessToken && (
-          <>
-            <CopyField label={t.headerName} value={HEADER} />
-            <CopyField label={t.headerValue} value={accessToken} />
-            <CopyField label={t.cloudflareRule} value={`any(http.request.headers["${HEADER.toLowerCase()}"][*] eq "${accessToken}")`} />
-            <p className="text-xs text-muted-foreground">{t.cloudflareHint}</p>
-          </>
-        )}
-        {egressIps.length > 0 && <CopyField label={t.ipAddresses} value={egressIps.join(", ")} />}
-        <p className="text-xs text-muted-foreground">{t.staging}</p>
-        {accessToken && (
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={busy}
-            onClick={() => window.confirm(t.rotateConfirm) && update({ rotate_access_token: true }, t.rotated)}
-          >
-            <RefreshCw /> {t.rotate}
-          </Button>
-        )}
-      </div>
+          <ChevronDown className="ml-auto size-4 text-muted-foreground transition-transform group-open:rotate-180" />
+        </summary>
+        <div className="space-y-2 px-3 pb-3">
+          <p className="text-xs text-muted-foreground">{t.intro}</p>
+          {accessToken && (
+            <>
+              <CopyField label={t.headerName} value={HEADER} />
+              <CopyField label={t.headerValue} value={accessToken} />
+              <CopyField label={t.cloudflareRule} value={`any(http.request.headers["${HEADER.toLowerCase()}"][*] eq "${accessToken}")`} />
+              <p className="text-xs text-muted-foreground">{t.cloudflareHint}</p>
+            </>
+          )}
+          {egressIps.length > 0 && <CopyField label={t.ipAddresses} value={egressIps.join(", ")} />}
+          <p className="text-xs text-muted-foreground">{t.staging}</p>
+          {accessToken && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onClick={() => window.confirm(t.rotateConfirm) && update({ rotate_access_token: true }, t.rotated)}
+            >
+              <RefreshCw /> {t.rotate}
+            </Button>
+          )}
+        </div>
+      </details>
 
-      <label className="flex items-start gap-2 border-t pt-3">
+      <label className="flex items-start gap-2 rounded-lg border p-3">
         <input
           id={`auto-approve-${projectId}`}
           type="checkbox"

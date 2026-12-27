@@ -146,19 +146,19 @@ async function record(row: Tables<"test_sessions">, opts: { headless?: boolean }
   }
 }
 
-/** Loads and decrypts a project's saved test login for a run. Throws with a user-facing reason. */
-export async function loadTestSession(projectId: string, ownerId: string): Promise<StorageState> {
-  const { data } = await adminClient()
-    .from("test_sessions")
-    .select("status, encrypted_state, expires_at")
-    .eq("project_id", projectId)
-    .eq("owner_id", ownerId)
-    .maybeSingle();
+/**
+ * Loads and decrypts a saved test login for a run or a check. Runs frozen before named logins
+ * carry no login id and use the project's oldest active login. Throws with a user-facing reason.
+ */
+export async function loadTestSession(target: { loginId: string } | { projectId: string }, ownerId: string): Promise<StorageState> {
+  let q = adminClient().from("test_sessions").select("status, encrypted_state, expires_at, label").eq("owner_id", ownerId);
+  q = "loginId" in target ? q.eq("id", target.loginId) : q.eq("project_id", target.projectId).eq("status", "active").order("created_at");
+  const { data } = await q.limit(1).maybeSingle();
   if (!data || data.status !== "active" || !data.encrypted_state) {
-    throw new Error("This test starts logged in, but the project has no saved test login. Record one on the project page.");
+    throw new Error("This test starts logged in, but its saved test login is missing or was deleted. Pick or record one on the project page.");
   }
   if (data.expires_at && new Date(data.expires_at).getTime() <= Date.now()) {
-    throw new Error("The saved test login has expired. Record it again on the project page.");
+    throw new Error(`The saved test login "${data.label}" has expired. Record it again on the project page.`);
   }
   return storageState.parse(JSON.parse(decryptSession(data.encrypted_state)));
 }

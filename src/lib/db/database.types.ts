@@ -167,6 +167,72 @@ isOneToOne: false
       referencedColumns: ["id","owner_id"]
     }
                   ]
+                },"flow_runs": {
+                  Row: {
+                    "created_at": string,"current_position": number,"error": string | null,"finished_at": string | null,"flow_id": string,"id": string,"owner_id": string,"project_id": string,"run_number": number,"status": string,"steps": NonNullable<Json>,"stop_on_failure": boolean,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"current_position"?: number,"error"?: string | null,"finished_at"?: string | null,"flow_id": string,"id"?: string,"owner_id"?: string,"project_id": string,"run_number": number,"status"?: string,"steps": NonNullable<Json>,"stop_on_failure": boolean,"updated_at"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"current_position"?: number,"error"?: string | null,"finished_at"?: string | null,"flow_id"?: string,"id"?: string,"owner_id"?: string,"project_id"?: string,"run_number"?: number,"status"?: string,"steps"?: NonNullable<Json>,"stop_on_failure"?: boolean,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "flow_runs_flow_id_owner_id_fkey"
+      columns: ["flow_id","owner_id"]
+isOneToOne: false
+      referencedRelation: "flows"
+      referencedColumns: ["id","owner_id"]
+    }
+                  ]
+                },"flow_steps": {
+                  Row: {
+                    "created_at": string,"experiment_id": string,"flow_id": string,"id": string,"owner_id": string,"position": number,"project_id": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"experiment_id": string,"flow_id": string,"id"?: string,"owner_id"?: string,"position": number,"project_id": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"experiment_id"?: string,"flow_id"?: string,"id"?: string,"owner_id"?: string,"position"?: number,"project_id"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "flow_steps_experiment_id_project_id_fkey"
+      columns: ["experiment_id","project_id"]
+isOneToOne: false
+      referencedRelation: "research_experiments"
+      referencedColumns: ["id","project_id"]
+    },{
+      foreignKeyName: "flow_steps_flow_id_project_id_fkey"
+      columns: ["flow_id","project_id"]
+isOneToOne: false
+      referencedRelation: "flows"
+      referencedColumns: ["id","project_id"]
+    }
+                  ]
+                },"flows": {
+                  Row: {
+                    "created_at": string,"id": string,"name": string,"owner_id": string,"project_id": string,"stop_on_failure": boolean,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"name": string,"owner_id"?: string,"project_id": string,"stop_on_failure"?: boolean,"updated_at"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"name"?: string,"owner_id"?: string,"project_id"?: string,"stop_on_failure"?: boolean,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "flows_project_id_owner_id_fkey"
+      columns: ["project_id","owner_id"]
+isOneToOne: false
+      referencedRelation: "projects"
+      referencedColumns: ["id","owner_id"]
+    }
+                  ]
                 },"persona_snapshots": {
                   Row: {
                     "created_at": string,"id": string,"owner_id": string,"profile": NonNullable<Json>,"synthetic_user_id": string | null,"version": number
@@ -217,14 +283,14 @@ isOneToOne: false
                   ]
                 },"research_experiments": {
                   Row: {
-                    "additional_context": string,"created_at": string,"evaluation_criteria": (string)[],"hypothesis": string,"id": string,"is_demo": boolean,"max_steps_per_task": number,"name": string,"objective": string,"owner_id": string,"project_id": string,"status": string,"type": string,"updated_at": string,"use_test_session": boolean
+                    "additional_context": string,"created_at": string,"evaluation_criteria": (string)[],"hypothesis": string,"id": string,"is_demo": boolean,"max_steps_per_task": number,"name": string,"objective": string,"owner_id": string,"project_id": string,"status": string,"test_session_id": string | null,"type": string,"updated_at": string,"use_test_session": boolean
                   }
                   ComputedFields: never
                   Insert: {
-                    "additional_context"?: string,"created_at"?: string,"evaluation_criteria"?: (string)[],"hypothesis"?: string,"id"?: string,"is_demo"?: boolean,"max_steps_per_task"?: number,"name": string,"objective"?: string,"owner_id"?: string,"project_id": string,"status"?: string,"type": string,"updated_at"?: string,"use_test_session"?: boolean
+                    "additional_context"?: string,"created_at"?: string,"evaluation_criteria"?: (string)[],"hypothesis"?: string,"id"?: string,"is_demo"?: boolean,"max_steps_per_task"?: number,"name": string,"objective"?: string,"owner_id"?: string,"project_id": string,"status"?: string,"test_session_id"?: string | null,"type": string,"updated_at"?: string,"use_test_session"?: boolean
                   }
                   Update: {
-                    "additional_context"?: string,"created_at"?: string,"evaluation_criteria"?: (string)[],"hypothesis"?: string,"id"?: string,"is_demo"?: boolean,"max_steps_per_task"?: number,"name"?: string,"objective"?: string,"owner_id"?: string,"project_id"?: string,"status"?: string,"type"?: string,"updated_at"?: string,"use_test_session"?: boolean
+                    "additional_context"?: string,"created_at"?: string,"evaluation_criteria"?: (string)[],"hypothesis"?: string,"id"?: string,"is_demo"?: boolean,"max_steps_per_task"?: number,"name"?: string,"objective"?: string,"owner_id"?: string,"project_id"?: string,"status"?: string,"test_session_id"?: string | null,"type"?: string,"updated_at"?: string,"use_test_session"?: boolean
                   }
                   Relationships: [
                     {
@@ -233,6 +299,12 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "projects"
       referencedColumns: ["id","owner_id"]
+    },{
+      foreignKeyName: "research_experiments_test_session_fkey"
+      columns: ["test_session_id","project_id"]
+isOneToOne: false
+      referencedRelation: "test_sessions"
+      referencedColumns: ["id","project_id"]
     }
                   ]
                 },"research_findings": {
@@ -327,14 +399,14 @@ isOneToOne: false
                   ]
                 },"simulation_runs": {
                   Row: {
-                    "analysis_error": string | null,"analysis_status": string,"cancel_requested": boolean,"claimed_by": string | null,"created_at": string,"error": string | null,"experiment_config": NonNullable<Json>,"experiment_id": string,"finished_at": string | null,"heartbeat_at": string | null,"id": string,"is_demo": boolean,"model": string,"owner_id": string,"progress_done": number,"progress_failed": number,"progress_total": number,"project_id": string,"prompt_versions": NonNullable<Json>,"provider": string,"run_number": number,"runner": string,"started_at": string | null,"status": string,"updated_at": string
+                    "analysis_error": string | null,"analysis_status": string,"cancel_requested": boolean,"claimed_by": string | null,"created_at": string,"error": string | null,"experiment_config": NonNullable<Json>,"experiment_id": string,"finished_at": string | null,"flow_position": number | null,"flow_run_id": string | null,"heartbeat_at": string | null,"id": string,"is_demo": boolean,"model": string,"owner_id": string,"progress_done": number,"progress_failed": number,"progress_total": number,"project_id": string,"prompt_versions": NonNullable<Json>,"provider": string,"run_number": number,"runner": string,"started_at": string | null,"status": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "analysis_error"?: string | null,"analysis_status"?: string,"cancel_requested"?: boolean,"claimed_by"?: string | null,"created_at"?: string,"error"?: string | null,"experiment_config": NonNullable<Json>,"experiment_id": string,"finished_at"?: string | null,"heartbeat_at"?: string | null,"id"?: string,"is_demo"?: boolean,"model": string,"owner_id"?: string,"progress_done"?: number,"progress_failed"?: number,"progress_total"?: number,"project_id": string,"prompt_versions"?: NonNullable<Json>,"provider": string,"run_number": number,"runner"?: string,"started_at"?: string | null,"status"?: string,"updated_at"?: string
+                    "analysis_error"?: string | null,"analysis_status"?: string,"cancel_requested"?: boolean,"claimed_by"?: string | null,"created_at"?: string,"error"?: string | null,"experiment_config": NonNullable<Json>,"experiment_id": string,"finished_at"?: string | null,"flow_position"?: number | null,"flow_run_id"?: string | null,"heartbeat_at"?: string | null,"id"?: string,"is_demo"?: boolean,"model": string,"owner_id"?: string,"progress_done"?: number,"progress_failed"?: number,"progress_total"?: number,"project_id": string,"prompt_versions"?: NonNullable<Json>,"provider": string,"run_number": number,"runner"?: string,"started_at"?: string | null,"status"?: string,"updated_at"?: string
                   }
                   Update: {
-                    "analysis_error"?: string | null,"analysis_status"?: string,"cancel_requested"?: boolean,"claimed_by"?: string | null,"created_at"?: string,"error"?: string | null,"experiment_config"?: NonNullable<Json>,"experiment_id"?: string,"finished_at"?: string | null,"heartbeat_at"?: string | null,"id"?: string,"is_demo"?: boolean,"model"?: string,"owner_id"?: string,"progress_done"?: number,"progress_failed"?: number,"progress_total"?: number,"project_id"?: string,"prompt_versions"?: NonNullable<Json>,"provider"?: string,"run_number"?: number,"runner"?: string,"started_at"?: string | null,"status"?: string,"updated_at"?: string
+                    "analysis_error"?: string | null,"analysis_status"?: string,"cancel_requested"?: boolean,"claimed_by"?: string | null,"created_at"?: string,"error"?: string | null,"experiment_config"?: NonNullable<Json>,"experiment_id"?: string,"finished_at"?: string | null,"flow_position"?: number | null,"flow_run_id"?: string | null,"heartbeat_at"?: string | null,"id"?: string,"is_demo"?: boolean,"model"?: string,"owner_id"?: string,"progress_done"?: number,"progress_failed"?: number,"progress_total"?: number,"project_id"?: string,"prompt_versions"?: NonNullable<Json>,"provider"?: string,"run_number"?: number,"runner"?: string,"started_at"?: string | null,"status"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -342,6 +414,12 @@ isOneToOne: false
       columns: ["experiment_id","owner_id"]
 isOneToOne: false
       referencedRelation: "research_experiments"
+      referencedColumns: ["id","owner_id"]
+    },{
+      foreignKeyName: "simulation_runs_flow_run_fkey"
+      columns: ["flow_run_id","owner_id"]
+isOneToOne: false
+      referencedRelation: "flow_runs"
       referencedColumns: ["id","owner_id"]
     },{
       foreignKeyName: "simulation_runs_project_id_owner_id_fkey"
@@ -393,14 +471,14 @@ isOneToOne: false
                   ]
                 },"test_sessions": {
                   Row: {
-                    "check_frame": string | null,"check_note": string | null,"check_requested_at": string | null,"check_status": string | null,"check_url": string | null,"checked_at": string | null,"claimed_by": string | null,"cookie_count": number,"created_at": string,"domains": (string)[],"encrypted_state": string | null,"error": string | null,"expires_at": string | null,"frame_seq": number,"heartbeat_at": string | null,"id": string,"live_frame": string | null,"live_url": string | null,"owner_id": string,"project_id": string,"recorded_at": string | null,"source": string,"status": string,"updated_at": string
+                    "check_frame": string | null,"check_note": string | null,"check_requested_at": string | null,"check_status": string | null,"check_url": string | null,"checked_at": string | null,"claimed_by": string | null,"cookie_count": number,"created_at": string,"domains": (string)[],"encrypted_state": string | null,"error": string | null,"expires_at": string | null,"frame_seq": number,"heartbeat_at": string | null,"id": string,"label": string,"live_frame": string | null,"live_url": string | null,"owner_id": string,"project_id": string,"recorded_at": string | null,"source": string,"status": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "check_frame"?: string | null,"check_note"?: string | null,"check_requested_at"?: string | null,"check_status"?: string | null,"check_url"?: string | null,"checked_at"?: string | null,"claimed_by"?: string | null,"cookie_count"?: number,"created_at"?: string,"domains"?: (string)[],"encrypted_state"?: string | null,"error"?: string | null,"expires_at"?: string | null,"frame_seq"?: number,"heartbeat_at"?: string | null,"id"?: string,"live_frame"?: string | null,"live_url"?: string | null,"owner_id"?: string,"project_id": string,"recorded_at"?: string | null,"source": string,"status"?: string,"updated_at"?: string
+                    "check_frame"?: string | null,"check_note"?: string | null,"check_requested_at"?: string | null,"check_status"?: string | null,"check_url"?: string | null,"checked_at"?: string | null,"claimed_by"?: string | null,"cookie_count"?: number,"created_at"?: string,"domains"?: (string)[],"encrypted_state"?: string | null,"error"?: string | null,"expires_at"?: string | null,"frame_seq"?: number,"heartbeat_at"?: string | null,"id"?: string,"label"?: string,"live_frame"?: string | null,"live_url"?: string | null,"owner_id"?: string,"project_id": string,"recorded_at"?: string | null,"source": string,"status"?: string,"updated_at"?: string
                   }
                   Update: {
-                    "check_frame"?: string | null,"check_note"?: string | null,"check_requested_at"?: string | null,"check_status"?: string | null,"check_url"?: string | null,"checked_at"?: string | null,"claimed_by"?: string | null,"cookie_count"?: number,"created_at"?: string,"domains"?: (string)[],"encrypted_state"?: string | null,"error"?: string | null,"expires_at"?: string | null,"frame_seq"?: number,"heartbeat_at"?: string | null,"id"?: string,"live_frame"?: string | null,"live_url"?: string | null,"owner_id"?: string,"project_id"?: string,"recorded_at"?: string | null,"source"?: string,"status"?: string,"updated_at"?: string
+                    "check_frame"?: string | null,"check_note"?: string | null,"check_requested_at"?: string | null,"check_status"?: string | null,"check_url"?: string | null,"checked_at"?: string | null,"claimed_by"?: string | null,"cookie_count"?: number,"created_at"?: string,"domains"?: (string)[],"encrypted_state"?: string | null,"error"?: string | null,"expires_at"?: string | null,"frame_seq"?: number,"heartbeat_at"?: string | null,"id"?: string,"label"?: string,"live_frame"?: string | null,"live_url"?: string | null,"owner_id"?: string,"project_id"?: string,"recorded_at"?: string | null,"source"?: string,"status"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -461,6 +539,8 @@ isOneToOne: false
 "experiment_config": NonNullable<Json>,
 "experiment_id": string,
 "finished_at": string | null,
+"flow_position": number | null,
+"flow_run_id": string | null,
 "heartbeat_at": string | null,
 "id": string,
 "is_demo": boolean,
@@ -502,6 +582,7 @@ isOneToOne: false
 "frame_seq": number,
 "heartbeat_at": string | null,
 "id": string,
+"label": string,
 "live_frame": string | null,
 "live_url": string | null,
 "owner_id": string,
@@ -535,6 +616,7 @@ isOneToOne: false
 "frame_seq": number,
 "heartbeat_at": string | null,
 "id": string,
+"label": string,
 "live_frame": string | null,
 "live_url": string | null,
 "owner_id": string,

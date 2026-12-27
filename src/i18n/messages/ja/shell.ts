@@ -8,6 +8,7 @@ const shell: typeof en = {
     projects: "プロジェクト",
     syntheticUsers: "シンセティックユーザー",
     experiments: "ユーザビリティテスト",
+    flows: "フロー",
     runs: "テスト実行",
     reports: "レポート",
     decisions: "意思決定センター",
@@ -30,6 +31,7 @@ const shell: typeof en = {
     back: "概要に戻る",
   },
   runStatus: {
+    waiting: "前のステップ待ち",
     queued: "待機中",
     running: "シミュレーション中",
     analyzing: "分析中",
@@ -81,6 +83,12 @@ const shell: typeof en = {
     report: "レポート",
     generatedBy: "生成元",
     updated: "更新",
+  },
+  pagination: {
+    label: "ページ送り",
+    previous: "前へ",
+    next: "次へ",
+    range: "{total}件中 {from}–{to}件",
   },
 };
 export default shell;

@@ -14,7 +14,7 @@ export type FindingRow = Tables<"research_findings">;
 export type ReportRow = Tables<"research_reports">;
 export type DecisionRow = Tables<"decision_actions">;
 
-export type RunStatus = "queued" | "running" | "analyzing" | "completed" | "failed" | "cancelled";
+export type RunStatus = "waiting" | "queued" | "running" | "analyzing" | "completed" | "failed" | "cancelled";
 export const ACTIVE_RUN_STATUSES: RunStatus[] = ["queued", "running", "analyzing"];
 
 export type ResponseFlag = { code: string; message: string };
@@ -50,7 +50,7 @@ export interface ExperimentConfig {
   /** auto_approve: the owner pre-approved risky clicks on their test site for this run. */
   /** Demo runs copied from a recording of a real run: when, with which model, on which site. */
   recorded?: { date: string; model: string; site: string };
-  target?: { url: string; allowed_domains: string[]; max_steps_per_task: number; use_session?: boolean; auto_approve?: boolean };
+  target?: { url: string; allowed_domains: string[]; max_steps_per_task: number; use_session?: boolean; session_id?: string; auto_approve?: boolean };
 }
 
 export type FindingTypeValue = FindingType;

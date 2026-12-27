@@ -33,7 +33,7 @@ type LiveInput =
  * and clicks and keystrokes are sent back to be replayed in that browser.
  */
 export function LiveLogin({
-  projectId,
+  base,
   open,
   onOpenChange,
   onSave,
@@ -41,7 +41,8 @@ export function LiveLogin({
   busy,
   error,
 }: {
-  projectId: string;
+  /** The login's API path, e.g. /api/projects/<id>/test-logins/<loginId>. */
+  base: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSave: () => void;
@@ -63,14 +64,14 @@ export function LiveLogin({
   const send = useCallback(
     (input: LiveInput) => {
       queue.current = queue.current.then(() =>
-        api(`/api/projects/${projectId}/test-session/input`, { method: "POST", body: input }).then(
+        api(`${base}/input`, { method: "POST", body: input }).then(
           () => undefined,
           (err) => toastError(err),
         ),
       );
       return queue.current;
     },
-    [projectId],
+    [base],
   );
 
   useEffect(() => {
@@ -79,7 +80,7 @@ export function LiveLogin({
     const poll = async () => {
       try {
         const { live } = await api<{ live: { seq: number; frame: string | null; url: string | null } | null }>(
-          `/api/projects/${projectId}/test-session/live?after=${seq.current}`,
+          `${base}/live?after=${seq.current}`,
         );
         if (!stopped && live?.frame) {
           seq.current = live.seq;
@@ -96,7 +97,7 @@ export function LiveLogin({
       stopped = true;
       clearInterval(timer);
     };
-  }, [open, projectId]);
+  }, [open, base]);
 
   function click(e: React.MouseEvent<HTMLImageElement>) {
     const box = e.currentTarget.getBoundingClientRect();

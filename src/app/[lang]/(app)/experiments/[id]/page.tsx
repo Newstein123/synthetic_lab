@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { Lock } from "lucide-react";
+import Link from "next/link";
+import { Lock, Workflow } from "lucide-react";
 import { DemoBadge } from "@/components/demo";
 import { DeleteButton } from "@/components/delete-button";
 import { DuplicateButton, RunAgainButton } from "@/components/experiments/experiment-actions";
@@ -7,12 +8,13 @@ import { ExperimentBuilder } from "@/components/experiments/experiment-builder";
 import { PageHeader } from "@/components/page-header";
 import { PersonaAvatar } from "@/components/persona-avatar";
 import { RunTable } from "@/components/tables";
+import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { aiStatus } from "@/lib/ai/gemini-client";
 import { requireSession } from "@/lib/auth";
 import { orNotFound } from "@/lib/db/util";
 import { config } from "@/lib/config";
-import { offeredExperimentTypes, type ExperimentType, type ResearchLanguage } from "@/lib/domain";
+import { isUsability, offeredExperimentTypes, type ExperimentType, type ResearchLanguage } from "@/lib/domain";
 import { builderProjects } from "@/lib/repo/builder-data";
 import { getExperiment } from "@/lib/repo/experiments";
 import { listRuns } from "@/lib/repo/runs";
@@ -49,7 +51,7 @@ export default async function ExperimentPage({ params }: PageProps<"/[lang]/expe
   );
 
   if (runs.length === 0) {
-    const builderProject = projects.find((p) => p.id === experiment.project_id) ?? { id: project.id, name: project.name, research_language: project.research_language as ResearchLanguage, personas: [], test_url: null, has_session: false };
+    const builderProject = projects.find((p) => p.id === experiment.project_id) ?? { id: project.id, name: project.name, research_language: project.research_language as ResearchLanguage, personas: [], test_url: null, logins: [] };
     return (
       <>
         <PageHeader
@@ -78,6 +80,7 @@ export default async function ExperimentPage({ params }: PageProps<"/[lang]/expe
             success_criteria: questions.map((q) => q.success_criteria ?? ""),
             max_steps_per_task: experiment.max_steps_per_task,
             use_test_session: experiment.use_test_session,
+            test_session_id: experiment.test_session_id,
             participant_ids: participantIds,
           }}
         />
@@ -97,6 +100,11 @@ export default async function ExperimentPage({ params }: PageProps<"/[lang]/expe
         actions={
           <>
             <RunAgainButton experimentId={id} disabled={!ai.configured || personas.length === 0} />
+            {isUsability(type) && (
+              <Link href={`/flows/new?project=${project.id}&first=${id}`} className={buttonVariants({ variant: "outline" })}>
+                <Workflow /> {messages.flows.addToFlow}
+              </Link>
+            )}
             <DuplicateButton experimentId={id} />
             {deleteButton}
           </>

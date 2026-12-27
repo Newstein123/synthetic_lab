@@ -44,6 +44,12 @@ async function assertParticipantsInProject(db: Db, projectId: string, ids: strin
   if (rows.length !== new Set(ids).size) throw new InputError("Participants must be synthetic users of this project");
 }
 
+async function assertLoginInProject(db: Db, projectId: string, loginId: string | null | undefined) {
+  if (!loginId) return;
+  const row = await db.from("test_sessions").select("id").eq("project_id", projectId).eq("id", loginId).maybeSingle();
+  if (!row.data) throw new InputError("The chosen test login doesn't belong to this project.");
+}
+
 async function replaceQuestions(db: Db, experimentId: string, questions: string[], criteria: string[] = []) {
   must(await db.from("experiment_questions").delete().eq("experiment_id", experimentId).select("id"), "questions");
   must(
@@ -70,6 +76,7 @@ async function replaceParticipants(db: Db, experimentId: string, ids: string[]) 
 export async function createExperiment({ db }: Session, input: z.infer<typeof experimentInput>, isDemo = false) {
   const { questions, participant_ids, success_criteria, ...fields } = input;
   await assertParticipantsInProject(db, input.project_id, participant_ids);
+  await assertLoginInProject(db, input.project_id, input.test_session_id);
   const experiment = must(await db.from("research_experiments").insert({ ...fields, is_demo: isDemo }).select().single(), "experiment");
   await replaceQuestions(db, experiment.id, questions, success_criteria);
   await replaceParticipants(db, experiment.id, participant_ids);
@@ -89,9 +96,10 @@ export async function updateExperiment({ db }: Session, id: string, input: z.inf
     throw new ConflictError("This experiment has already been run. Duplicate it to make changes, so past runs stay reproducible.");
   }
   const { questions, participant_ids, success_criteria, ...fields } = input;
-  if (input.type) {
-    const current = must(await db.from("research_experiments").select("type").eq("id", id).single(), "experiment");
-    assertTypeOffered(input.type, current.type as ExperimentType);
+  if (input.type || input.test_session_id) {
+    const current = must(await db.from("research_experiments").select("type, project_id").eq("id", id).single(), "experiment");
+    if (input.type) assertTypeOffered(input.type, current.type as ExperimentType);
+    await assertLoginInProject(db, current.project_id, input.test_session_id);
   }
   const experiment = must(await db.from("research_experiments").update(fields).eq("id", id).select().single(), "experiment");
   if (questions) await replaceQuestions(db, id, questions, success_criteria);
@@ -116,6 +124,7 @@ export async function duplicateExperiment(session: Session, id: string) {
     success_criteria: questions.map((q) => q.success_criteria ?? ""),
     max_steps_per_task: experiment.max_steps_per_task,
     use_test_session: experiment.use_test_session,
+    test_session_id: experiment.test_session_id,
     participant_ids: participantIds,
   });
   await copyStimuli(session, id, copy.id);

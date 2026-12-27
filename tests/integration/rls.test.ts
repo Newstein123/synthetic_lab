@@ -168,6 +168,26 @@ describe("row level security", () => {
     expect((await a.from("test_sessions").update({ encrypted_state: "v1.forged" } as never).eq("project_id", ids.project)).error).not.toBeNull();
     expect((await b.from("test_sessions").select("status")).data).toEqual([]);
     expect((await a.rpc("claim_login_recording", { worker_id: "x" })).error).not.toBeNull();
+    expect((await a.rpc("claim_login_check", { worker_id: "x" })).error).not.toBeNull();
+  });
+
+  it("keeps several named logins per project and links tests only to their own project's logins", async () => {
+    const add = (c: Client, label: string) =>
+      c.from("test_sessions").insert({ project_id: ids.project, label, status: "recording_requested", source: "recorded" }).select("id").single();
+    const candidate = await add(a, "Candidate");
+    expect(candidate.error).toBeNull();
+    // Names are unique per project, ignoring case and surrounding spaces.
+    expect((await add(a, " candidate ")).error?.code).toBe("23505");
+    // B can't add a login to A's project or see A's logins.
+    expect((await add(b, "Intruder")).error).not.toBeNull();
+    expect((await b.from("test_sessions").select("id").eq("project_id", ids.project)).data).toEqual([]);
+    // A test links to a login of its own project; a made-up id is refused.
+    expect((await a.from("research_experiments").update({ test_session_id: candidate.data!.id }).eq("id", ids.experiment)).error).toBeNull();
+    expect((await a.from("research_experiments").update({ test_session_id: crypto.randomUUID() }).eq("id", ids.experiment)).error).not.toBeNull();
+    // Deleting the login unlinks the test instead of deleting it.
+    expect((await a.from("test_sessions").delete().eq("id", candidate.data!.id)).error).toBeNull();
+    const experiment = await a.from("research_experiments").select("id, test_session_id").eq("id", ids.experiment).single();
+    expect(experiment.data).toEqual({ id: ids.experiment, test_session_id: null });
   });
 
   it("rate-limits each user separately and hides the counters", async () => {

@@ -20,6 +20,7 @@ const runs: typeof en = {
   started: "開始：{date}",
   backToExperiment: "実験",
   viewReport: "レポートを表示",
+  partOfFlow: "フローのステップ{n}",
   cancelRun: "実行をキャンセル",
   cancelling: "キャンセル中…",
   rerunAnalysis: "分析を再実行",
@@ -35,6 +36,7 @@ const runs: typeof en = {
   },
   progress: {
     analyzing: "回答を分析してレポートを作成しています…",
+    waitingFlow: "フローの前のステップが終わるのを待っています…",
     waitingWorker: "ブラウザワーカーを待機しています…",
     queued: "待機中…",
     usingWebsite: "参加者がウェブサイトを操作しています…",

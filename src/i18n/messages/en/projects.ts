@@ -151,7 +151,7 @@ const projects = {
     save: "I'm signed in: save session",
   },
   testSession: {
-    title: "Saved test login",
+    title: "Saved test logins",
     active: {
       one: "Active · {count} cookie for {domains} · expires {date}",
       other: "Active · {count} cookies for {domains} · expires {date}",
@@ -163,7 +163,7 @@ const projects = {
     waitingWorker: "Starting a browser for you to sign in… This takes a few seconds, longer if a test is running.",
     recording: {
       before: "A browser is open for you. ",
-      strong: "Sign in with your test account",
+      strong: "Sign in with the {label} test account",
       after: ", then click Save session.",
     },
     openBrowser: "Open the browser",
@@ -179,6 +179,14 @@ const projects = {
     },
     loginAdvice:
       "Works best with a test account that signs in with email and password and has no two-step verification. Google, Apple or Facebook sign-in, and logins tied to one device, may not carry over to the tester. Every saved login is checked automatically.",
+    add: {
+      label: "Login name",
+      placeholder: "e.g. Recruiter",
+      hint: "Save one login per role, e.g. Recruiter and Candidate. Each usability test picks which one its testers use.",
+      firstLabel: "Test account",
+      another: "Add another login",
+      max: "A project can have up to {max} saved logins.",
+    },
     record: "Record test login",
     upload: "Upload session file",
     fileLabel: "Session file",
@@ -189,7 +197,7 @@ const projects = {
     },
     uploadFailed: "Upload failed ({status})",
     saved: "Test login saved",
-    deleteConfirm: "Delete the saved test login? Logged-in tests can't run until a new one is saved.",
+    deleteConfirm: "Delete the saved login \"{label}\"? Tests that use it can't run until you pick or save another.",
     deleted: "Saved test login deleted",
     check: {
       run: "Check login",

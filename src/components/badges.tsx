@@ -9,6 +9,7 @@ const pill = "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs fo
 export function RunStatusBadge({ status }: { status: string }) {
   const t = useMessages().shell.runStatus;
   const map: Record<string, { cls: string; label: string; icon: React.ReactNode }> = {
+    waiting: { cls: "bg-slate-100 text-slate-600", label: t.waiting, icon: <CircleDashed className="size-3" /> },
     queued: { cls: "bg-slate-100 text-slate-700", label: t.queued, icon: <CircleDashed className="size-3" /> },
     running: { cls: "bg-indigo-100 text-indigo-700", label: t.running, icon: <Loader2 className="size-3 animate-spin" /> },
     analyzing: { cls: "bg-sky-100 text-sky-700", label: t.analyzing, icon: <Loader2 className="size-3 animate-spin" /> },

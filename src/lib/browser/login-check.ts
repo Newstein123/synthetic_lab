@@ -51,7 +51,7 @@ export async function checkLogin(row: Tables<"test_sessions">) {
       await save({ check_status: "failed", check_note: "no_site" });
       return;
     }
-    const state = await loadTestSession(row.project_id, row.owner_id);
+    const state = await loadTestSession({ loginId: row.id }, row.owner_id);
     const token = project.test_access_token ?? null;
     const withLogin = await visit(project.test_url, project.test_allowed_domains, token, state);
     if (withLogin.wall) {

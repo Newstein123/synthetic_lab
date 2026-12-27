@@ -12,6 +12,7 @@ import {
   Settings,
   Sparkles,
   Users,
+  Workflow,
 } from "lucide-react";
 import { useMessages } from "@/i18n/client";
 import { cn } from "@/lib/utils";
@@ -21,6 +22,7 @@ const NAV = [
   { href: "/projects", key: "projects", icon: FolderKanban },
   { href: "/synthetic-users", key: "syntheticUsers", icon: Users },
   { href: "/experiments", key: "experiments", icon: FlaskConical },
+  { href: "/flows", key: "flows", icon: Workflow },
   { href: "/runs", key: "runs", icon: PlayCircle },
   { href: "/reports", key: "reports", icon: FileText },
   { href: "/decisions", key: "decisions", icon: ClipboardCheck },

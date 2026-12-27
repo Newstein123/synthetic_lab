@@ -90,6 +90,7 @@ for (const s of values["browser-only"] ? [] : INTERVIEW_SCENARIOS) {
     success_criteria: [],
     max_steps_per_task: 12,
     use_test_session: false,
+      test_session_id: null,
     participant_ids: personas.map((p) => p.id),
   });
   const run = await createRun(session, experiment.id);
@@ -147,6 +148,7 @@ if (!values["skip-browser"]) {
       ...journey(user),
       max_steps_per_task: 15,
       use_test_session: false,
+      test_session_id: null,
       participant_ids: personas.map((p) => p.id),
     });
     const run = await createRun(session, experiment.id);

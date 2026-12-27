@@ -97,12 +97,13 @@ output. *Settings → Remove demo data* deletes it.
    Chromium session. The run page shows a live screenshot per participant and asks you to **Approve / Deny**
    risky clicks (delete, pay, cancel…). Every attempt records its steps and screenshots, and findings link to
    them.
-9. **Logged-in pages**: in the website card, *Record test login* starts a hidden
+9. **Logged-in pages**: in the website card, name a login (e.g. *Recruiter*), then *Record test login* starts a hidden
    browser on the worker and shows it in the app, where you click and type. Sign in with a **dedicated test account**,
    then click *Save session*. Typed text is encrypted in transit through the database and deleted once applied. Alternatively, upload a Playwright session file
    (`npx playwright codegen --save-storage=auth.json <site>`). Only the site's own cookies are kept, encrypted
-   with `SYNTHETICLAB_SESSION_KEY`, for at most 7 days. Tick *Start logged in* on a usability test. Each participant
-   gets its own copy of the session, and all act as the same test account.
+   with `SYNTHETICLAB_SESSION_KEY`, for at most 7 days. A project keeps up to 5 named logins, one per role (e.g. *Recruiter*, *Candidate*,
+   *Admin*). Tick *Start logged in* on a usability test and pick the login it uses. Each participant
+   gets its own copy of the session, and all act as the same test account; a flow across roles is one test per role.
    Every saved login is then **checked**: the worker opens the start page with and without it, compares them, and
    shows *Looks signed in*, *Looks signed out* or *Couldn't tell* with a screenshot (no AI calls; *Check again*
    re-runs it). Email-and-password test accounts without two-step verification work best. Not yet verified: social
@@ -116,6 +117,14 @@ output. *Settings → Remove demo data* deletes it.
     Monthly limits per account: `SYNTHETICLAB_MONTHLY_AI_BUDGET_USD` and `SYNTHETICLAB_MONTHLY_TASK_ATTEMPTS`.
 12. **Demo**: *Load demo projects* adds a recorded copy of a real usability test on Sauce Labs' practice shop
     (screenshots in `public/demo/sauce-demo`) and the pre-written InvoicePro interview study, both labelled as demo.
+13. **Flows**: on the project page, *New flow* chains up to 10 usability tests into one journey (e.g. recruiter
+    creates and invites → candidate takes the test → recruiter checks the score). Each step uses its own test's
+    login. *Run flow* creates every step's run up front (budget and logins are checked once); step 1 starts and
+    the rest wait until the previous step ends. With *Stop when a step doesn't complete all its tasks* on, the
+    remaining steps are cancelled. Every step keeps its own run and report; the flow run page adds a summary
+    with where it broke (task and the tester's final note), the path across roles, the top issues across steps,
+    and what's new or fixed since the previous flow run. The summary is built from stored results, with no extra
+    AI cost.
 
 ## Testing
 

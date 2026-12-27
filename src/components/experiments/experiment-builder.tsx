@@ -18,7 +18,7 @@ import { api, toastError } from "@/lib/api-client";
 import { experimentTemplate, isUsability, type ExperimentType, type ResearchLanguage } from "@/lib/domain";
 import { cn } from "@/lib/utils";
 import { StimuliPanel, type StimulusItem } from "@/components/stimuli/stimuli-panel";
-import { TestSessionPanel } from "@/components/projects/test-session-panel";
+import { TestLoginsPanel } from "@/components/projects/test-logins-panel";
 import { newQuestion, QuestionList, type QuestionDraft } from "./question-list";
 
 export interface BuilderPersona {
@@ -35,8 +35,8 @@ export interface BuilderProject {
   personas: BuilderPersona[];
   /** Authorized website for usability tests, if set. */
   test_url: string | null;
-  /** A saved, unexpired test login exists. */
-  has_session: boolean;
+  /** Saved test logins; `usable` when saved and unexpired. */
+  logins: { id: string; label: string; usable: boolean }[];
 }
 
 export interface ExperimentValues {
@@ -52,6 +52,8 @@ export interface ExperimentValues {
   success_criteria: string[];
   max_steps_per_task: number;
   use_test_session: boolean;
+  /** Which saved login a logged-in test starts with. */
+  test_session_id: string | null;
   participant_ids: string[];
 }
 
@@ -85,6 +87,9 @@ export function ExperimentBuilder({
   const [rationale, setRationale] = useState<string | null>(null);
 
   const project = projects.find((p) => p.id === form.project_id);
+  // The chosen login, or the project's first usable one when none (or another project's) is chosen.
+  const login = project?.logins.find((l) => l.id === form.test_session_id) ?? project?.logins.find((l) => l.usable);
+  const loginId = login?.id ?? null;
   const personas = project?.personas ?? [];
   const set = <K extends keyof ExperimentValues>(k: K, v: ExperimentValues[K]) => setForm((f) => ({ ...f, [k]: v }));
   const language = project?.research_language ?? "en";
@@ -151,6 +156,7 @@ export function ExperimentBuilder({
       success_criteria: usability ? questions.filter((q) => q.text.trim()).map((q) => q.criteria.trim()) : [],
       max_steps_per_task: form.max_steps_per_task,
       use_test_session: usability && form.use_test_session,
+      test_session_id: usability && form.use_test_session ? loginId : null,
       participant_ids: form.participant_ids,
     };
   }
@@ -193,7 +199,7 @@ export function ExperimentBuilder({
   const validQuestions = questions.filter((q) => q.text.trim()).length;
   const missingCriteria = usability && questions.some((q) => q.text.trim() && !q.criteria.trim());
   const missingSite = usability && !project?.test_url;
-  const missingSession = usability && form.use_test_session && !project?.has_session;
+  const missingSession = usability && form.use_test_session && !login?.usable;
   const canRun = aiEnabled && validQuestions > 0 && form.participant_ids.length > 0 && form.name.trim() && !missingCriteria && !missingSite && !missingSession;
 
   return (
@@ -218,7 +224,7 @@ export function ExperimentBuilder({
                   <NativeSelect
                     id="e-project"
                     value={form.project_id}
-                    onChange={(e) => setForm((f) => ({ ...f, project_id: e.target.value, participant_ids: [] }))}
+                    onChange={(e) => setForm((f) => ({ ...f, project_id: e.target.value, participant_ids: [], test_session_id: null }))}
                   >
                     {projects.map((p) => (
                       <option key={p.id} value={p.id}>
@@ -346,13 +352,25 @@ export function ExperimentBuilder({
                     <span>
                       {t.startLoggedIn}
                       <span className="block text-xs text-muted-foreground">
-                        {project.has_session
+                        {project.logins.some((l) => l.usable)
                           ? t.sessionShared
                           : t.noSession}
                       </span>
                     </span>
                   </label>
-                  {form.use_test_session && !project.has_session && <TestSessionPanel projectId={project.id} />}
+                  {form.use_test_session && project.logins.length > 0 && (
+                    <div className="max-w-80 space-y-1.5 pl-6">
+                      <Label htmlFor="e-login">{t.loginToUse}</Label>
+                      <NativeSelect id="e-login" value={loginId ?? ""} onChange={(e) => set("test_session_id", e.target.value)}>
+                        {project.logins.map((l) => (
+                          <option key={l.id} value={l.id} disabled={!l.usable}>
+                            {l.usable ? l.label : fmt(t.loginNotReady, { label: l.label })}
+                          </option>
+                        ))}
+                      </NativeSelect>
+                    </div>
+                  )}
+                  {form.use_test_session && !project.logins.some((l) => l.usable) && <TestLoginsPanel projectId={project.id} />}
                 </div>
               ) : (
                 <p className="text-amber-800">

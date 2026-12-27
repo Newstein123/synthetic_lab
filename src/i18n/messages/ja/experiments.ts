@@ -90,6 +90,8 @@ const experiments: typeof en = {
   websiteTitle: "テスト対象のウェブサイト",
   websiteDescription: "参加者はここから開始します。許可されたドメインに限定した、隔離されたブラウザを使います。",
   startLoggedIn: "保存済みのテストログインでログインした状態から開始",
+  loginToUse: "使用するログイン",
+  loginNotReady: "{label}（未保存または期限切れ）",
   sessionShared:
     "各参加者にはセッションのコピーが個別に渡されます。全員が同じテストアカウントとして操作するため、タスクによってそのアカウントのデータが変わる可能性があります。",
   noSession: "保存済みのテストログインがまだありません。下で記録してください。",
@@ -107,7 +109,7 @@ const experiments: typeof en = {
   saveAndStart: "保存してシミュレーションを開始",
   missingCriteria: "すべてのタスクに完了条件が必要です。",
   missingSite: "ユーザビリティテストを実行するには、プロジェクトのテスト用ウェブサイトを設定してください。",
-  missingSession: "「テスト対象のウェブサイト」でテストログインを記録するか、「ログインした状態から開始」のチェックを外してください。",
+  missingSession: "準備済みのテストログインを選ぶか、「テスト対象のウェブサイト」でテストログインを記録するか、「ログインした状態から開始」のチェックを外してください。",
   noAi: "シミュレーションには Gemini が必要です。サーバーに GEMINI_API_KEY を設定して有効にしてください。",
   usability: {
     designTitle: "テストの設定",

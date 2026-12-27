@@ -18,6 +18,7 @@ const runs = {
   started: "Started {date}",
   backToExperiment: "Experiment",
   viewReport: "View report",
+  partOfFlow: "Step {n} of a flow",
   cancelRun: "Cancel run",
   cancelling: "Cancelling…",
   rerunAnalysis: "Re-run analysis",
@@ -33,6 +34,7 @@ const runs = {
   },
   progress: {
     analyzing: "Analysing responses and writing the report…",
+    waitingFlow: "Waiting for the previous step of the flow to finish…",
     waitingWorker: "Waiting for a browser worker…",
     queued: "Queued…",
     usingWebsite: "Participants are using the website…",

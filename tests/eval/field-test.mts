@@ -313,6 +313,7 @@ if (values.queue) {
       success_criteria: site.tasks.map((t) => t.criteria),
       max_steps_per_task: 12,
       use_test_session: false,
+      test_session_id: null,
       participant_ids: personas.map((p) => p.id),
     });
     // Each account may run only a few simulations at once; wait for a free slot.
