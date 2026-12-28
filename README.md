@@ -125,6 +125,15 @@ output. *Settings → Remove demo data* deletes it.
     with where it broke (task and the tester's final note), the path across roles, the top issues across steps,
     and what's new or fixed since the previous flow run. The summary is built from stored results, with no extra
     AI cost.
+14. **Link checks**: *Check links* (project page or sidebar) has the worker crawl the authorized website, as a
+    signed-out visitor or with a saved test login, and report broken links, missing images/scripts/styles, links
+    it couldn't verify (sign-in, forbidden, rate-limited) and redirect chains of two or more hops, each with the
+    pages and link text it was found on. The result is one table of every link checked (green working, red
+    broken, amber couldn't verify, grey skipped), with filters, search and clickable links so anyone can confirm
+    a result themselves; the CSV export has every link too. No screenshots are stored. Pages on the allowed domains are opened in the guarded
+    browser (plus any in `/sitemap.xml`); links to other sites are checked once, never crawled. Forms are never
+    submitted and links that would sign out or change data (logout, delete, reset…) are skipped. Limits: up to
+    500 pages, `SYNTHETICLAB_LINK_CHECK_MINUTES` (default 10), a pause between pages, 400 external links. No AI.
 
 ## Testing
 

@@ -9,6 +9,7 @@ const shell: typeof en = {
     syntheticUsers: "シンセティックユーザー",
     experiments: "ユーザビリティテスト",
     flows: "フロー",
+    linkChecks: "リンクチェック",
     runs: "テスト実行",
     reports: "レポート",
     decisions: "意思決定センター",

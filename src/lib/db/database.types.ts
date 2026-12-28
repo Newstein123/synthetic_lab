@@ -233,6 +233,32 @@ isOneToOne: false
       referencedColumns: ["id","owner_id"]
     }
                   ]
+                },"link_checks": {
+                  Row: {
+                    "broken_count": number,"cancel_requested": boolean,"check_number": number,"claimed_by": string | null,"created_at": string,"error": string | null,"finished_at": string | null,"heartbeat_at": string | null,"id": string,"links_checked": number,"login_label": string | null,"max_pages": number,"owner_id": string,"pages_checked": number,"project_id": string,"results": Json | null,"session_id": string | null,"start_url": string,"started_at": string | null,"status": string,"stop_reason": string | null,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "broken_count"?: number,"cancel_requested"?: boolean,"check_number": number,"claimed_by"?: string | null,"created_at"?: string,"error"?: string | null,"finished_at"?: string | null,"heartbeat_at"?: string | null,"id"?: string,"links_checked"?: number,"login_label"?: string | null,"max_pages"?: number,"owner_id"?: string,"pages_checked"?: number,"project_id": string,"results"?: Json | null,"session_id"?: string | null,"start_url": string,"started_at"?: string | null,"status"?: string,"stop_reason"?: string | null,"updated_at"?: string
+                  }
+                  Update: {
+                    "broken_count"?: number,"cancel_requested"?: boolean,"check_number"?: number,"claimed_by"?: string | null,"created_at"?: string,"error"?: string | null,"finished_at"?: string | null,"heartbeat_at"?: string | null,"id"?: string,"links_checked"?: number,"login_label"?: string | null,"max_pages"?: number,"owner_id"?: string,"pages_checked"?: number,"project_id"?: string,"results"?: Json | null,"session_id"?: string | null,"start_url"?: string,"started_at"?: string | null,"status"?: string,"stop_reason"?: string | null,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "link_checks_project_id_owner_id_fkey"
+      columns: ["project_id","owner_id"]
+isOneToOne: false
+      referencedRelation: "projects"
+      referencedColumns: ["id","owner_id"]
+    },{
+      foreignKeyName: "link_checks_session_id_project_id_fkey"
+      columns: ["session_id","project_id"]
+isOneToOne: false
+      referencedRelation: "test_sessions"
+      referencedColumns: ["id","project_id"]
+    }
+                  ]
                 },"persona_snapshots": {
                   Row: {
                     "created_at": string,"id": string,"owner_id": string,"profile": NonNullable<Json>,"synthetic_user_id": string | null,"version": number
@@ -561,6 +587,37 @@ isOneToOne: false
                           SetofOptions: {
         from: "*"
         to: "simulation_runs"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
+"claim_link_check":
+{ Args: { "stale_after"?: string,"worker_id": string }; Returns: {
+              "broken_count": number,
+"cancel_requested": boolean,
+"check_number": number,
+"claimed_by": string | null,
+"created_at": string,
+"error": string | null,
+"finished_at": string | null,
+"heartbeat_at": string | null,
+"id": string,
+"links_checked": number,
+"login_label": string | null,
+"max_pages": number,
+"owner_id": string,
+"pages_checked": number,
+"project_id": string,
+"results": Json | null,
+"session_id": string | null,
+"start_url": string,
+"started_at": string | null,
+"status": string,
+"stop_reason": string | null,
+"updated_at": string
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "link_checks"
         isOneToOne: false
         isSetofReturn: true
       } },

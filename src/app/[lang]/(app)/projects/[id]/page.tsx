@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, ClipboardCheck, FileText, FlaskConical, PlayCircle, Plus, Users, Workflow } from "lucide-react";
+import { ArrowRight, ClipboardCheck, FileText, FlaskConical, Link2Off, PlayCircle, Plus, Users, Workflow } from "lucide-react";
 import { DemoBadge, DemoBanner } from "@/components/demo";
 import { PageHeader } from "@/components/page-header";
 import { ProjectActions } from "@/components/projects/project-actions";
 import { TestTargetCard } from "@/components/projects/test-target-card";
 import { FlowHowItWorks } from "@/components/flows/flow-how-it-works";
 import { FlowList } from "@/components/flows/flow-list";
+import { LinkCheckList } from "@/components/link-checks/link-check-list";
 import { ExperimentTable, ReportList, RunTable } from "@/components/tables";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -18,6 +19,7 @@ import { orNotFound } from "@/lib/db/util";
 import type { PRODUCT_STAGES, ResearchLanguage } from "@/lib/domain";
 import { listExperiments } from "@/lib/repo/experiments";
 import { listFlows } from "@/lib/repo/flows";
+import { listLinkChecks } from "@/lib/repo/link-checks";
 import { getProject, projectCounts } from "@/lib/repo/projects";
 import { listReports } from "@/lib/repo/reports";
 import { listRuns } from "@/lib/repo/runs";
@@ -33,7 +35,7 @@ export default async function ProjectPage({ params }: PageProps<"/[lang]/project
   const messages = await getMessages();
   const t = messages.projects.detail;
   const { db } = await requireSession();
-  const [project, counts, experiments, runs, reports, testLogins, flows] = await Promise.all([
+  const [project, counts, experiments, runs, reports, testLogins, flows, linkChecks] = await Promise.all([
     orNotFound(getProject(db, id)),
     projectCounts(db, id),
     listExperiments(db, { projectId: id }),
@@ -41,6 +43,7 @@ export default async function ProjectPage({ params }: PageProps<"/[lang]/project
     listReports(db, { projectId: id, limit: 5 }),
     listTestLogins(db, id),
     listFlows(db, id),
+    listLinkChecks(db, { projectId: id, limit: 3 }),
   ]);
 
   const steps = [
@@ -139,6 +142,36 @@ export default async function ProjectPage({ params }: PageProps<"/[lang]/project
               )}
             </div>
             {flows.length ? <FlowList flows={flows} showProject={false} /> : <FlowHowItWorks />}
+          </section>
+          <section className="space-y-3 rounded-xl border p-4" aria-labelledby="link-checks-heading">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-rose-50 text-rose-700">
+                  <Link2Off className="size-4" />
+                </div>
+                <div>
+                  <h2 id="link-checks-heading" className="font-semibold">
+                    {messages.linkChecks.title}
+                  </h2>
+                  <p className="text-xs text-muted-foreground">{messages.linkChecks.projectSection}</p>
+                </div>
+              </div>
+              {project.test_url && project.test_authorized_at ? (
+                <Link href={`/link-checks/new?project=${id}`} className={buttonVariants({ size: "sm" })}>
+                  <Link2Off /> {messages.linkChecks.newCheck}
+                </Link>
+              ) : (
+                <span className="text-xs text-muted-foreground">{messages.linkChecks.needSite}</span>
+              )}
+            </div>
+            {linkChecks.length > 0 && (
+              <>
+                <LinkCheckList checks={linkChecks} showProject={false} />
+                <Link href={`/link-checks?project=${id}`} className="inline-block text-xs font-medium text-primary hover:underline">
+                  {messages.linkChecks.viewAll}
+                </Link>
+              </>
+            )}
           </section>
           {runs.length > 0 && (
             <section className="space-y-3">

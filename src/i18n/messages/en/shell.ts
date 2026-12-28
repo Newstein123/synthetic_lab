@@ -8,6 +8,7 @@ const shell = {
     syntheticUsers: "Synthetic Users",
     experiments: "Usability tests",
     flows: "Flows",
+    linkChecks: "Link checks",
     runs: "Test runs",
     reports: "Reports",
     decisions: "Decision Center",

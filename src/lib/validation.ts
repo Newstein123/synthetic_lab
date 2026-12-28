@@ -99,6 +99,14 @@ export const flowInput = z.object({
 });
 export const flowUpdate = flowInput.omit({ project_id: true }).partial();
 
+export const linkCheckInput = z.object({
+  /** Where to start; defaults to the project's website address. Must be on its allowed domains. */
+  start_url: z.string().trim().max(2048).optional().default(""),
+  /** Crawl with this saved test login, so signed-in pages are checked too. */
+  login_id: uuid.nullable().default(null),
+  max_pages: z.coerce.number().int().min(10, "Check at least 10 pages").max(500, "A link check opens at most 500 pages").default(200),
+});
+
 export const questionSuggestInput = z.object({
   project_id: uuid,
   type: z.enum(EXPERIMENT_TYPES),

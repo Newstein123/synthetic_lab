@@ -13,6 +13,7 @@
 import { createServer } from "node:http";
 import { hostname } from "node:os";
 import { checkLogin } from "@/lib/browser/login-check";
+import { runLinkCheck } from "@/lib/browser/link-checker";
 import { recordLogin } from "@/lib/browser/login-recorder";
 import { executeBrowserRun } from "@/lib/browser/runner";
 import { getBrowser } from "@/lib/browser/session";
@@ -69,6 +70,13 @@ async function claimCheck() {
   return data?.[0] ?? null;
 }
 
+// Link checks crawl the project's site (no AI); claimed after login checks, before test runs.
+async function claimLinkCheck() {
+  const { data, error } = await adminClient().rpc("claim_link_check", { worker_id: WORKER_ID });
+  if (error) throw new Error(`link check claim failed: ${error.message}`);
+  return data?.[0] ?? null;
+}
+
 // Flows move to their next step when a step's run finishes (below); this sweep catches the rest,
 // e.g. a step cancelled from the app or a flow whose previous worker stopped mid-way.
 const FLOW_SWEEP_MS = 5000;
@@ -95,6 +103,24 @@ async function loop() {
         await checkLogin(check).finally(() => {
           busy = false;
         });
+        continue;
+      }
+      const linkCheck = await claimLinkCheck();
+      if (linkCheck) {
+        busy = true;
+        console.log(`[worker] link check ${linkCheck.id} for project ${linkCheck.project_id}`);
+        await runLinkCheck(linkCheck, WORKER_ID)
+          .catch(async (err) => {
+            console.error(`[worker] link check ${linkCheck.id} failed:`, err instanceof Error ? err.message : err);
+            await adminClient()
+              .from("link_checks")
+              .update({ status: "failed", error: "The browser worker failed during the link check.", finished_at: new Date().toISOString() })
+              .eq("id", linkCheck.id)
+              .eq("status", "running");
+          })
+          .finally(() => {
+            busy = false;
+          });
         continue;
       }
       if (Date.now() - lastFlowSweep > FLOW_SWEEP_MS) {

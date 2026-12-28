@@ -10,6 +10,9 @@ const types = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": 
 
 createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", "http://localhost");
+  // Redirect chain for the link checker: /moved → /moved-again → /pricing.html.
+  const redirects = { "/moved": "/moved-again", "/moved-again": "/pricing.html" };
+  if (redirects[url.pathname]) return res.writeHead(301, { location: redirects[url.pathname] }).end();
   const file = path.normalize(path.join(root, url.pathname === "/" ? "index.html" : url.pathname));
   if (!file.startsWith(root)) return res.writeHead(403).end();
   try {

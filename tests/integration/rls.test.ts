@@ -190,6 +190,28 @@ describe("row level security", () => {
     expect(experiment.data).toEqual({ id: ids.experiment, test_session_id: null });
   });
 
+  it("lets users start and cancel link checks but only the worker write their results", async () => {
+    const start = (c: Client, n: number) =>
+      c.from("link_checks").insert({ project_id: ids.project, check_number: n, start_url: "https://a.test/" }).select("id, status").single();
+    const own = await start(a, 1);
+    expect(own.error).toBeNull();
+    expect(own.data!.status).toBe("queued");
+    // B can't start one on A's project, or see A's.
+    expect((await start(b, 2)).error).not.toBeNull();
+    expect((await b.from("link_checks").select("id")).data).toEqual([]);
+    // Users can't forge a status or results, on insert or update.
+    const forged = await a
+      .from("link_checks")
+      .insert({ project_id: ids.project, check_number: 3, start_url: "https://a.test/", status: "completed", results: { broken: [] } } as never);
+    expect(forged.error).not.toBeNull();
+    expect((await a.from("link_checks").update({ status: "completed" } as never).eq("id", own.data!.id)).error).not.toBeNull();
+    expect((await a.from("link_checks").update({ broken_count: 0 } as never).eq("id", own.data!.id)).error).not.toBeNull();
+    // Asking to cancel is allowed; claiming the job is the worker's alone.
+    expect((await a.from("link_checks").update({ cancel_requested: true }).eq("id", own.data!.id)).error).toBeNull();
+    expect((await a.rpc("claim_link_check", { worker_id: "x" })).error).not.toBeNull();
+    expect((await a.from("link_checks").delete().eq("id", own.data!.id)).error).toBeNull();
+  });
+
   it("rate-limits each user separately and hides the counters", async () => {
     const hit = async (c: Client) => (await c.rpc("hit_rate_limit", { bucket: "test", max_hits: 2, window_seconds: 60 })).data?.[0]?.allowed;
     expect([await hit(a), await hit(a), await hit(a)]).toEqual([true, true, false]);
